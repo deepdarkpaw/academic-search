@@ -815,6 +815,22 @@ func TestDownloadPDFAndStatusDefensive(t *testing.T) {
 	if apperr.CodeOf(err) != apperr.CodePolicyDenied {
 		t.Fatalf("forged candidate code=%q err=%v", apperr.CodeOf(err), err)
 	}
+
+	// Raw/URL DOI work_id values normalize to doi:<normalized> before registry lookup.
+	rawCandidate := domain.FullTextCandidate{URL: "https://x/raw.pdf"}
+	svc.registerCandidates("doi:10.1000/rawdoi", []domain.FullTextCandidate{rawCandidate})
+	recRaw, err := svc.DownloadPDF(context.Background(), "https://doi.org/10.1000/rawdoi", rawCandidate, "raw.pdf")
+	if err != nil {
+		t.Fatalf("raw DOI work_id: %v", err)
+	}
+	if recRaw.WorkID != "doi:10.1000/rawdoi" {
+		t.Fatalf("raw DOI record work_id=%q", recRaw.WorkID)
+	}
+	dl.mu.Lock()
+	if dl.lastName != "raw.pdf" {
+		t.Fatalf("raw DOI filename=%q", dl.lastName)
+	}
+	dl.mu.Unlock()
 }
 
 func TestSearchContextCancellation(t *testing.T) {

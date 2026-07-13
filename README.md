@@ -12,7 +12,7 @@ Local Go MCP server for scholarly search, venue filtering, full-text discovery, 
 
 | Area | Behavior |
 |------|----------|
-| Search | Parallel provider search with DOI normalization, de-duplication, and provenance |
+| Search | Parallel provider search with DOI normalization and de-duplication |
 | Venues | Target-journal registry (ISSN / aliases) via `configs/venues.yaml` |
 | Full text | Ranked candidates with access class; no silent unauthorized sources |
 | Download | Resumable `.tmp` transfers, PDF validation, conflict handling, skip-if-valid |
@@ -24,15 +24,27 @@ Local Go MCP server for scholarly search, venue filtering, full-text discovery, 
 1. **`search_papers`** — query, venues, authors, year range, OA filter, sources, sort, limit, cursor  
 2. **`get_paper`** — resolve by exactly one of DOI / OpenAlex ID / IEEE ID / arXiv ID / internal ID  
 3. **`list_venues`** — configured target venues and metadata  
-4. **`find_fulltext`** — ranked full-text candidates for a work or DOI (does not download)  
+4. **`find_fulltext`** — ranked full-text candidates for a minimal paper ref (`id`/`doi`) or a top-level DOI (does not download)  
 5. **`download_pdf`** — download using a **server-issued** candidate; blocks until complete or failure  
 6. **`service_status`** — provider enablement, missing credential **names**, non-secret diagnostics  
+
+### Public paper shape
+
+`search_papers` and `get_paper` return a **compact** paper object for clients:
+
+- `doi` when known; `id` only when DOI is absent  
+- `title`, full display-name `authors` (`[]string`), optional abstract / year / venue_id / citation_count  
+- filtered `external_ids`, deduped provider `sources`, optional `fulltext_candidates`  
+- **not** exposed: provider records, field provenance, author given/family/ORCID, original IDs, source URLs  
+
+Internal merge/provenance still run server-side; they are intentionally omitted from MCP output.
 
 ### Required download workflow
 
 1. Call `search_papers` and/or `get_paper` and/or `find_fulltext`.  
-2. Pass the **exact** `candidate` object returned by the server into `download_pdf` (with the matching `work_id`).  
-3. **Do not fabricate candidates.** Hand-built or altered candidates are rejected.
+2. Pass the **exact** `candidate` object returned by the server into `download_pdf`.  
+3. `work_id` may be the internal id (`doi:…`) or a raw/URL DOI; valid DOIs are normalized to `doi:<normalized>` before lookup.  
+4. **Do not fabricate candidates.** Hand-built or altered candidates are rejected.
 
 ## Build
 
@@ -177,6 +189,7 @@ Windows (escape backslashes in JSON):
 - Downloads stay under `paths.download_root`; paths are constrained to that root.
 - Download URLs resolving to loopback, private, link-local, or metadata-service addresses are rejected; credentialed redirects cannot change host.
 - Download candidates are short-lived service-issued values. After a server restart or candidate expiry, call `find_fulltext` again.
+- MCP paper output is intentionally compact: internal provenance and provider-record details stay server-side and are not returned to clients.
 - Access policy prefers official open access and explicitly authorized credentials; unknown rights are not labeled as open.
 - Rate limits follow `providers.*.requests_per_second`.
 - CAPTCHA / WAF / paywall failures surface as structured errors—not alternate pirate sources.

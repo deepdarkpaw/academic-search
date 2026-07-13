@@ -47,7 +47,7 @@ func toolFromErr[T any](err error, generic string) (ToolResult[T], error) {
 	return toolFailure[T](apperr.CodeOf(err), generic)
 }
 
-func (h *handlers) searchPapers(ctx context.Context, _ mcp.CallToolRequest, in SearchPapersInput) (ToolResult[app.SearchOutput], error) {
+func (h *handlers) searchPapers(ctx context.Context, _ mcp.CallToolRequest, in SearchPapersInput) (ToolResult[SearchPapersOutput], error) {
 	out, err := h.service.Search(ctx, app.SearchInput{
 		Query:          in.Query,
 		Venues:         in.Venues,
@@ -61,12 +61,12 @@ func (h *handlers) searchPapers(ctx context.Context, _ mcp.CallToolRequest, in S
 		Cursor:         in.Cursor,
 	})
 	if err != nil {
-		return toolFromErr[app.SearchOutput](err, msgSearchFailed)
+		return toolFromErr[SearchPapersOutput](err, msgSearchFailed)
 	}
-	return toolSuccess(out)
+	return toolSuccess(SearchPapersOutputFromApp(out))
 }
 
-func (h *handlers) getPaper(ctx context.Context, _ mcp.CallToolRequest, in GetPaperInput) (ToolResult[domain.Work], error) {
+func (h *handlers) getPaper(ctx context.Context, _ mcp.CallToolRequest, in GetPaperInput) (ToolResult[Paper], error) {
 	work, err := h.service.GetPaper(ctx, app.Identifier{
 		DOI:        in.DOI,
 		OpenAlexID: in.OpenAlexID,
@@ -75,9 +75,9 @@ func (h *handlers) getPaper(ctx context.Context, _ mcp.CallToolRequest, in GetPa
 		InternalID: in.InternalID,
 	})
 	if err != nil {
-		return toolFromErr[domain.Work](err, msgGetPaperFailed)
+		return toolFromErr[Paper](err, msgGetPaperFailed)
 	}
-	return toolSuccess(work)
+	return toolSuccess(PaperFromWork(work))
 }
 
 func (h *handlers) listVenues(_ context.Context, _ mcp.CallToolRequest, _ ListVenuesInput) (ToolResult[ListVenuesOutput], error) {
@@ -102,7 +102,21 @@ func (h *handlers) findFullText(ctx context.Context, _ mcp.CallToolRequest, in F
 		}
 		work = resolved
 	} else {
-		work = *in.Work
+		refID := strings.TrimSpace(in.Work.ID)
+		refDOI := strings.TrimSpace(in.Work.DOI)
+		if refID == "" && refDOI == "" {
+			return toolFailure[app.FullTextOutput](apperr.CodeInvalidArgument, "work.id or work.doi is required")
+		}
+		if refDOI != "" {
+			doi, ok := domain.NormalizeDOI(refDOI)
+			if !ok {
+				return toolFailure[app.FullTextOutput](apperr.CodeInvalidArgument, "work.doi is invalid")
+			}
+			// A DOI is the canonical identity; ignore a redundant or conflicting ID.
+			work = domain.Work{DOI: doi}
+		} else {
+			work = domain.Work{ID: refID}
+		}
 	}
 
 	out, err := h.service.FindFullText(ctx, work)

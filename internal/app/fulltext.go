@@ -94,6 +94,10 @@ func (s *Service) DownloadPDF(ctx context.Context, workID string, candidate doma
 	if workID == "" {
 		return domain.DownloadRecord{}, apperr.New(apperr.CodeInvalidArgument, "work_id is required")
 	}
+	// Accept internal IDs (doi:...), raw DOIs, or resolver URL DOIs. Non-DOI IDs stay as-is.
+	if doi, ok := domain.NormalizeDOI(workID); ok {
+		workID = "doi:" + doi
+	}
 	if !s.isKnownCandidate(workID, candidate) {
 		return domain.DownloadRecord{}, apperr.New(apperr.CodePolicyDenied, "candidate was not issued by this service")
 	}

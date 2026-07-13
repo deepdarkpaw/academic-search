@@ -47,7 +47,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 			"search_papers",
 			mcp.WithDescription("Search scholarly papers across configured providers"),
 			mcp.WithInputSchema[SearchPapersInput](),
-			mcp.WithOutputSchema[ToolResult[app.SearchOutput]](),
+			mcp.WithOutputSchema[ToolResult[SearchPapersOutput]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{
 				Title:           "Search Papers",
 				ReadOnlyHint:    mcp.ToBoolPtr(true),
@@ -64,7 +64,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 			"get_paper",
 			mcp.WithDescription("Resolve a paper by exactly one identifier"),
 			mcp.WithInputSchema[GetPaperInput](),
-			mcp.WithOutputSchema[ToolResult[domain.Work]](),
+			mcp.WithOutputSchema[ToolResult[Paper]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{
 				Title:           "Get Paper",
 				ReadOnlyHint:    mcp.ToBoolPtr(true),

@@ -301,7 +301,7 @@ func TestSearchPapersSuccessAndPartialFailures(t *testing.T) {
 		"query":   "laser",
 		"sources": []any{string(domain.ProviderCrossref), string(domain.ProviderOpenAlex)},
 	})
-	out := decodeStructured[app.SearchOutput](t, res)
+	out := decodeStructured[SearchPapersOutput](t, res)
 	if out.Error != nil {
 		t.Fatalf("unexpected tool error: %+v", out.Error)
 	}
@@ -329,7 +329,7 @@ func TestGetPaperInvalidAndSuccess(t *testing.T) {
 	svc := baseService(t, app.Options{DOIResolvers: []provider.Detailer{detailer}})
 	c := startInProcess(t, svc)
 
-	invalid := decodeStructured[domain.Work](t, callTool(t, c, "get_paper", map[string]any{}))
+	invalid := decodeStructured[Paper](t, callTool(t, c, "get_paper", map[string]any{}))
 	if invalid.Error == nil || invalid.Error.Code != apperr.CodeInvalidArgument {
 		t.Fatalf("expected invalid_argument, got %+v", invalid.Error)
 	}
@@ -340,7 +340,7 @@ func TestGetPaperInvalidAndSuccess(t *testing.T) {
 		t.Fatal("expected generic error message")
 	}
 
-	ok := decodeStructured[domain.Work](t, callTool(t, c, "get_paper", map[string]any{
+	ok := decodeStructured[Paper](t, callTool(t, c, "get_paper", map[string]any{
 		"doi": "10.1000/test",
 	}))
 	if ok.Error != nil {
@@ -430,18 +430,7 @@ func TestFindFullTextRequiresExactlyOneOfWorkOrDOI(t *testing.T) {
 
 	byWork := decodeStructured[app.FullTextOutput](t, callTool(t, c, "find_fulltext", map[string]any{
 		"work": map[string]any{
-			"title": "direct",
-			"doi":   "10.1000/y",
-			"fulltext_candidates": []any{
-				map[string]any{
-					"provider":   string(domain.ProviderArXiv),
-					"url":        "https://arxiv.org/pdf/1234.5678",
-					"version":    string(domain.VersionPreprint),
-					"auth":       string(domain.AuthNone),
-					"confidence": 0.9,
-					"rights":     map[string]any{"access": string(domain.AccessOpenLicense)},
-				},
-			},
+			"doi": "10.1000/y",
 		},
 	}))
 	if byWork.Error != nil {
@@ -449,11 +438,6 @@ func TestFindFullTextRequiresExactlyOneOfWorkOrDOI(t *testing.T) {
 	}
 	if byWork.Data == nil || len(byWork.Data.Candidates) == 0 {
 		t.Fatalf("expected server finder candidates: %+v", byWork.Data)
-	}
-	for _, candidate := range byWork.Data.Candidates {
-		if strings.Contains(candidate.URL, "arxiv.org/pdf/1234.5678") {
-			t.Fatalf("client-forged candidate was trusted: %+v", candidate)
-		}
 	}
 }
 
@@ -521,7 +505,7 @@ func TestToolErrorsDoNotLeakProviderSecrets(t *testing.T) {
 	svc := baseService(t, app.Options{DOIResolvers: []provider.Detailer{detailer}})
 	c := startInProcess(t, svc)
 
-	out := decodeStructured[domain.Work](t, callTool(t, c, "get_paper", map[string]any{
+	out := decodeStructured[Paper](t, callTool(t, c, "get_paper", map[string]any{
 		"doi": "10.1000/fail",
 	}))
 	if out.Error == nil {
@@ -537,4 +521,336 @@ func TestToolErrorsDoNotLeakProviderSecrets(t *testing.T) {
 	if out.Error.Message != msgGetPaperFailed {
 		t.Fatalf("message = %q, want generic %q", out.Error.Message, msgGetPaperFailed)
 	}
+}
+
+func TestCompactPaperOutputAndAuthorNames(t *testing.T) {
+	detailer := &fakeDetailer{name: domain.ProviderCrossref, fn: func(_ context.Context, doi string) (domain.Work, error) {
+		return domain.Work{
+			ID:    "doi:" + doi,
+			DOI:   doi,
+			Title: "Compact Paper",
+			Authors: []domain.Author{
+				{Name: "  Alice Full  "},
+				{Given: "Bob", Family: "Builder"},
+				{Given: "", Family: "", Name: "", ORCID: "0000-0001-2345-6789"},
+			},
+			Abstract:      "summary",
+			Year:          2024,
+			VenueID:       "optics-letters",
+			CitationCount: 3,
+			ExternalIDs: map[domain.Provider]string{
+				domain.ProviderCrossref: doi,
+				domain.ProviderOpenAlex: "W123",
+			},
+			ProviderRecords: []domain.ProviderRecord{
+				{Provider: domain.ProviderCrossref, OriginalID: "cr-1", SourceURL: "https://example.com/cr"},
+				{Provider: domain.ProviderOpenAlex, OriginalID: "oa-1"},
+				{Provider: domain.ProviderCrossref, OriginalID: "cr-dup"},
+			},
+			Provenance: map[string][]domain.FieldSource{
+				"title": {{Provider: domain.ProviderCrossref, RecordID: "cr-1"}},
+			},
+			FullTextCandidates: []domain.FullTextCandidate{{
+				Provider: domain.ProviderUnpaywall,
+				URL:      "https://example.com/paper.pdf",
+				Version:  domain.VersionPublished,
+				Auth:     domain.AuthNone,
+			}},
+		}, nil
+	}}
+	searcher := &fakeSearcher{name: domain.ProviderCrossref, fn: func(_ context.Context, _ provider.SearchRequest) (provider.SearchPage, error) {
+		return provider.SearchPage{Works: []domain.Work{{
+			ID:    "doi:10.1000/search",
+			DOI:   "10.1000/search",
+			Title: "Search Hit",
+			Authors: []domain.Author{
+				{Given: "Carol", Family: "Author"},
+			},
+			ProviderRecords: []domain.ProviderRecord{
+				{Provider: domain.ProviderCrossref, OriginalID: "cr-s"},
+			},
+			Provenance: map[string][]domain.FieldSource{
+				"title": {{Provider: domain.ProviderCrossref}},
+			},
+		}}}, nil
+	}}
+	svc := baseService(t, app.Options{
+		Searchers:    []provider.Searcher{searcher},
+		DOIResolvers: []provider.Detailer{detailer},
+	})
+	c := startInProcess(t, svc)
+
+	search := decodeStructured[SearchPapersOutput](t, callTool(t, c, "search_papers", map[string]any{
+		"query": "compact",
+	}))
+	if search.Error != nil || search.Data == nil || len(search.Data.Works) != 1 {
+		t.Fatalf("search output: %+v", search)
+	}
+	assertCompactPaperJSON(t, search)
+	if got := search.Data.Works[0].Authors; len(got) != 1 || got[0] != "Carol Author" {
+		t.Fatalf("search authors = %#v", got)
+	}
+	if search.Data.Works[0].ID != "" {
+		t.Fatalf("search work id should be omitted when DOI present: %#v", search.Data.Works[0])
+	}
+	if search.Data.Works[0].DOI != "10.1000/search" {
+		t.Fatalf("search doi = %q", search.Data.Works[0].DOI)
+	}
+
+	paper := decodeStructured[Paper](t, callTool(t, c, "get_paper", map[string]any{
+		"doi": "10.1000/compact",
+	}))
+	if paper.Error != nil || paper.Data == nil {
+		t.Fatalf("get_paper: %+v", paper)
+	}
+	assertCompactPaperJSON(t, paper)
+	if paper.Data.ID != "" {
+		t.Fatalf("get_paper id should be omitted when DOI present: %#v", paper.Data)
+	}
+	if paper.Data.DOI != "10.1000/compact" {
+		t.Fatalf("doi = %q", paper.Data.DOI)
+	}
+	if want := []string{"Alice Full", "Bob Builder"}; !stringSliceEqual(paper.Data.Authors, want) {
+		t.Fatalf("authors = %#v, want %#v", paper.Data.Authors, want)
+	}
+	if _, ok := paper.Data.ExternalIDs[domain.ProviderCrossref]; ok {
+		t.Fatalf("external_ids should drop DOI-only values: %#v", paper.Data.ExternalIDs)
+	}
+	if paper.Data.ExternalIDs[domain.ProviderOpenAlex] != "W123" {
+		t.Fatalf("external_ids = %#v", paper.Data.ExternalIDs)
+	}
+	if want := []domain.Provider{domain.ProviderCrossref, domain.ProviderOpenAlex}; !providerSliceEqual(paper.Data.Sources, want) {
+		t.Fatalf("sources = %#v, want %#v", paper.Data.Sources, want)
+	}
+	if len(paper.Data.FullTextCandidates) != 1 {
+		t.Fatalf("fulltext candidates = %#v", paper.Data.FullTextCandidates)
+	}
+}
+
+func TestCompactPaperRetainsIDWithoutDOI(t *testing.T) {
+	detailer := &fakeDetailer{name: domain.ProviderCrossref, fn: func(context.Context, string) (domain.Work, error) {
+		return domain.Work{}, apperr.New(apperr.CodeNotFound, "unused")
+	}}
+	openalex := &fakeOpenAlexDetail{fn: func(_ context.Context, id string) (domain.Work, error) {
+		return domain.Work{
+			ID:    "openalex:" + id,
+			Title: "No DOI Paper",
+			Authors: []domain.Author{
+				{Given: "Dana", Family: "NoDOI"},
+			},
+			ExternalIDs: map[domain.Provider]string{
+				domain.ProviderOpenAlex: id,
+			},
+			ProviderRecords: []domain.ProviderRecord{
+				{Provider: domain.ProviderOpenAlex, OriginalID: id, SourceURL: "https://openalex.org/" + id},
+			},
+			Provenance: map[string][]domain.FieldSource{
+				"title": {{Provider: domain.ProviderOpenAlex, RecordID: id, SourceURL: "https://openalex.org/" + id}},
+			},
+		}, nil
+	}}
+	svc := baseService(t, app.Options{
+		DOIResolvers: []provider.Detailer{detailer},
+		OpenAlex:     openalex,
+	})
+	c := startInProcess(t, svc)
+
+	out := decodeStructured[Paper](t, callTool(t, c, "get_paper", map[string]any{
+		"openalex_id": "W999",
+	}))
+	if out.Error != nil || out.Data == nil {
+		t.Fatalf("get_paper: %+v", out)
+	}
+	assertCompactPaperJSON(t, out)
+	if out.Data.DOI != "" {
+		t.Fatalf("expected empty DOI, got %q", out.Data.DOI)
+	}
+	if out.Data.ID != "openalex:W999" {
+		t.Fatalf("id = %q", out.Data.ID)
+	}
+	if len(out.Data.ExternalIDs) != 0 {
+		t.Fatalf("external_ids duplicated public id: %#v", out.Data.ExternalIDs)
+	}
+	if !stringSliceEqual(out.Data.Authors, []string{"Dana NoDOI"}) {
+		t.Fatalf("authors = %#v", out.Data.Authors)
+	}
+}
+
+func TestFindFullTextRejectsEmptyOrInvalidPaperRef(t *testing.T) {
+	svc := baseService(t, app.Options{})
+	c := startInProcess(t, svc)
+	for name, work := range map[string]any{
+		"empty":       map[string]any{},
+		"invalid_doi": map[string]any{"doi": "not-a-doi"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := decodeStructured[app.FullTextOutput](t, callTool(t, c, "find_fulltext", map[string]any{"work": work}))
+			if out.Error == nil || out.Error.Code != apperr.CodeInvalidArgument {
+				t.Fatalf("error=%+v", out.Error)
+			}
+		})
+	}
+}
+
+func TestFindFullTextInputSchemaIsPaperRef(t *testing.T) {
+	svc := baseService(t, app.Options{})
+	c := startInProcess(t, svc)
+
+	listed, err := c.ListTools(t.Context(), mcp.ListToolsRequest{})
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	var tool mcp.Tool
+	for _, item := range listed.Tools {
+		if item.Name == "find_fulltext" {
+			tool = item
+			break
+		}
+	}
+	if tool.Name == "" {
+		t.Fatal("find_fulltext tool missing")
+	}
+	raw, err := json.Marshal(tool.InputSchema)
+	if err != nil {
+		t.Fatalf("marshal input schema: %v", err)
+	}
+	if tool.RawInputSchema != nil {
+		raw = tool.RawInputSchema
+	}
+	body := string(raw)
+	for _, forbidden := range []string{
+		"provider_records",
+		"provenance",
+		"fulltext_candidates",
+		"citation_count",
+		"venue_id",
+		"abstract",
+		"authors",
+		"title",
+		"original_id",
+		"source_url",
+		"orcid",
+		"given",
+		"family",
+	} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("find_fulltext input schema still exposes %q: %s", forbidden, body)
+		}
+	}
+	if !strings.Contains(body, "\"id\"") || !strings.Contains(body, "\"doi\"") {
+		t.Fatalf("find_fulltext input schema missing id/doi: %s", body)
+	}
+}
+
+func TestDownloadPDFAcceptsRawDOIWorkID(t *testing.T) {
+	dl := &fakeDownloader{fn: func(_ context.Context, workID string, c domain.FullTextCandidate, filename string, _ access.Credentials) (domain.DownloadRecord, error) {
+		if workID != "doi:10.1000/raw" {
+			return domain.DownloadRecord{}, errors.New("unexpected work id: " + workID)
+		}
+		return domain.DownloadRecord{
+			ID:           "dl-raw",
+			WorkID:       workID,
+			CandidateURL: c.URL,
+			Status:       domain.DownloadCompleted,
+			FinalPath:    "papers/" + filename,
+			UpdatedAt:    time.Unix(3, 0).UTC(),
+		}, nil
+	}}
+	issuedCandidate := domain.FullTextCandidate{
+		Provider: domain.ProviderUnpaywall,
+		URL:      "https://example.com/raw.pdf",
+		Version:  domain.VersionPublished,
+		Auth:     domain.AuthNone,
+		Rights:   domain.RightsStatus{Access: domain.AccessOpenLicense},
+	}
+	finder := &fakeFinder{name: domain.ProviderUnpaywall, fn: func(context.Context, string) ([]domain.FullTextCandidate, error) {
+		return []domain.FullTextCandidate{issuedCandidate}, nil
+	}}
+	svc := baseService(t, app.Options{Downloader: dl, FullTextFinders: []provider.FullTextFinder{finder}})
+	c := startInProcess(t, svc)
+	issued := decodeStructured[app.FullTextOutput](t, callTool(t, c, "find_fulltext", map[string]any{
+		"work": map[string]any{"id": "doi:10.1000/raw", "doi": "10.1000/raw"},
+	}))
+	if issued.Error != nil || issued.Data == nil || len(issued.Data.Candidates) != 1 {
+		t.Fatalf("candidate issue failed: %+v", issued)
+	}
+
+	out := decodeStructured[domain.DownloadRecord](t, callTool(t, c, "download_pdf", map[string]any{
+		"work_id": "https://doi.org/10.1000/raw",
+		"candidate": map[string]any{
+			"provider":   string(issuedCandidate.Provider),
+			"url":        issuedCandidate.URL,
+			"version":    string(issuedCandidate.Version),
+			"auth":       string(issuedCandidate.Auth),
+			"confidence": issuedCandidate.Confidence,
+			"rights":     map[string]any{"access": string(issuedCandidate.Rights.Access)},
+		},
+		"filename": "raw.pdf",
+	}))
+	if out.Error != nil {
+		t.Fatalf("download error: %+v", out.Error)
+	}
+	if out.Data == nil || out.Data.ID != "dl-raw" || out.Data.WorkID != "doi:10.1000/raw" {
+		t.Fatalf("unexpected download record: %+v", out.Data)
+	}
+}
+
+// fakeOpenAlexDetail satisfies app.OpenAlexGetter for get_paper tests.
+type fakeOpenAlexDetail struct {
+	fn func(context.Context, string) (domain.Work, error)
+}
+
+func (f *fakeOpenAlexDetail) GetByID(ctx context.Context, id string) (domain.Work, error) {
+	if f.fn != nil {
+		return f.fn(ctx, id)
+	}
+	return domain.Work{}, apperr.New(apperr.CodeNotFound, "missing")
+}
+
+func assertCompactPaperJSON(t *testing.T, v any) {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	body := string(raw)
+	for _, forbidden := range []string{
+		"provider_records",
+		"provenance",
+		"original_id",
+		"source_url",
+		"\"given\"",
+		"\"family\"",
+		"\"orcid\"",
+		"field_source",
+		"record_id",
+	} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("forbidden key %q present in compact output: %s", forbidden, body)
+		}
+	}
+}
+
+func stringSliceEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func providerSliceEqual(a, b []domain.Provider) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

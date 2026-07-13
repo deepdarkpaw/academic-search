@@ -1,6 +1,9 @@
 package mcpserver
 
 import (
+	"sort"
+	"strings"
+
 	"academic-search/internal/app"
 	"academic-search/internal/apperr"
 	"academic-search/internal/domain"
@@ -32,6 +35,35 @@ type SearchPapersInput struct {
 	Cursor         string            `json:"cursor,omitempty"`
 }
 
+// Paper is the compact public MCP representation of a scholarly work.
+//
+// It deliberately omits internal merge and provenance fields such as
+// provider_records, provenance, author given/family/orcid, original_id, and
+// source_url. Internal domain.Work values remain unchanged for providers and merge.
+type Paper struct {
+	// ID is the internal work identifier. It is omitted when DOI is present.
+	ID string `json:"id,omitempty"`
+	// DOI is the paper DOI when known.
+	DOI                string                     `json:"doi,omitempty"`
+	Title              string                     `json:"title"`
+	Authors            []string                   `json:"authors,omitempty"`
+	Abstract           string                     `json:"abstract,omitempty"`
+	Year               int                        `json:"year,omitempty"`
+	VenueID            string                     `json:"venue_id,omitempty"`
+	CitationCount      int64                      `json:"citation_count,omitempty"`
+	ExternalIDs        map[domain.Provider]string `json:"external_ids,omitempty"`
+	Sources            []domain.Provider          `json:"sources,omitempty"`
+	FullTextCandidates []domain.FullTextCandidate `json:"fulltext_candidates,omitempty"`
+}
+
+// SearchPapersOutput is the compact search tool payload.
+// JSON keys works, failures, and next_cursor are preserved for clients.
+type SearchPapersOutput struct {
+	Works      []Paper               `json:"works"`
+	Failures   []app.ProviderFailure `json:"failures,omitempty"`
+	NextCursor string                `json:"next_cursor,omitempty"`
+}
+
 // GetPaperInput is the MCP input schema for get_paper.
 type GetPaperInput struct {
 	DOI        string `json:"doi,omitempty"`
@@ -49,11 +81,18 @@ type ListVenuesOutput struct {
 	Venues []domain.Venue `json:"venues"`
 }
 
+// PaperRef is a minimal public paper reference for find_fulltext.
+// Only id and/or doi may be supplied; full domain.Work fields are not accepted.
+type PaperRef struct {
+	ID  string `json:"id,omitempty"`
+	DOI string `json:"doi,omitempty"`
+}
+
 // FindFullTextInput is the MCP input schema for find_fulltext.
 // Exactly one of Work or DOI must be provided.
 type FindFullTextInput struct {
-	Work *domain.Work `json:"work,omitempty"`
-	DOI  string       `json:"doi,omitempty"`
+	Work *PaperRef `json:"work,omitempty"`
+	DOI  string    `json:"doi,omitempty"`
 }
 
 // DownloadPDFInput is the MCP input schema for download_pdf.
@@ -69,4 +108,174 @@ type ServiceStatusInput struct{}
 // ServiceStatusOutput is the MCP output payload for service_status.
 type ServiceStatusOutput struct {
 	Providers []app.ProviderStatus `json:"providers"`
+}
+
+// PaperFromWork converts an internal domain.Work into the compact public Paper DTO.
+func PaperFromWork(w domain.Work) Paper {
+	out := Paper{
+		Title:         w.Title,
+		Abstract:      w.Abstract,
+		Year:          w.Year,
+		VenueID:       w.VenueID,
+		CitationCount: w.CitationCount,
+	}
+
+	doi, hasDOI := domain.NormalizeDOI(w.DOI)
+	if hasDOI {
+		out.DOI = doi
+		// Public contract: omit id when a DOI is present.
+	} else if id := strings.TrimSpace(w.ID); id != "" {
+		out.ID = id
+	}
+
+	if authors := paperAuthors(w.Authors); len(authors) > 0 {
+		out.Authors = authors
+	}
+	if ids := filterExternalIDs(w.ExternalIDs, doi, out.ID); len(ids) > 0 {
+		out.ExternalIDs = ids
+	}
+	if sources := paperSources(w); len(sources) > 0 {
+		out.Sources = sources
+	}
+	if len(w.FullTextCandidates) > 0 {
+		out.FullTextCandidates = append([]domain.FullTextCandidate(nil), w.FullTextCandidates...)
+	}
+	return out
+}
+
+// SearchPapersOutputFromApp maps an application SearchOutput to the public MCP shape.
+func SearchPapersOutputFromApp(in app.SearchOutput) SearchPapersOutput {
+	works := make([]Paper, 0, len(in.Works))
+	for _, w := range in.Works {
+		works = append(works, PaperFromWork(w))
+	}
+	var failures []app.ProviderFailure
+	if len(in.Failures) > 0 {
+		failures = append([]app.ProviderFailure(nil), in.Failures...)
+	}
+	return SearchPapersOutput{
+		Works:      works,
+		Failures:   failures,
+		NextCursor: in.NextCursor,
+	}
+}
+
+func paperAuthors(authors []domain.Author) []string {
+	if len(authors) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(authors))
+	for _, a := range authors {
+		name := strings.TrimSpace(a.Name)
+		if name == "" {
+			given := strings.TrimSpace(a.Given)
+			family := strings.TrimSpace(a.Family)
+			switch {
+			case given != "" && family != "":
+				name = given + " " + family
+			case family != "":
+				name = family
+			case given != "":
+				name = given
+			}
+		}
+		if name == "" {
+			continue
+		}
+		out = append(out, name)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// filterExternalIDs drops empty values and IDs that only restate the canonical DOI.
+func filterExternalIDs(ids map[domain.Provider]string, doi, publicID string) map[domain.Provider]string {
+	if len(ids) == 0 {
+		return nil
+	}
+	normDOI, hasDOI := domain.NormalizeDOI(doi)
+	out := make(map[domain.Provider]string, len(ids))
+	for provider, raw := range ids {
+		value := strings.TrimSpace(raw)
+		if value == "" {
+			continue
+		}
+		if hasDOI {
+			if idDOI, ok := domain.NormalizeDOI(value); ok && idDOI == normDOI {
+				continue
+			}
+			if strings.EqualFold(value, doi) || strings.EqualFold(value, normDOI) {
+				continue
+			}
+		}
+		if publicID != "" {
+			providerID := string(provider) + ":" + value
+			if strings.EqualFold(publicID, value) || strings.EqualFold(publicID, providerID) {
+				continue
+			}
+		}
+		out[provider] = value
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// paperSources returns stable, deduplicated provider names for a work.
+// ProviderRecords are preferred; other provider-bearing fields are a fallback.
+func paperSources(w domain.Work) []domain.Provider {
+	seen := make(map[domain.Provider]struct{})
+	out := make([]domain.Provider, 0)
+
+	add := func(p domain.Provider) {
+		p = domain.Provider(strings.TrimSpace(string(p)))
+		if p == "" {
+			return
+		}
+		if _, ok := seen[p]; ok {
+			return
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+
+	for _, rec := range w.ProviderRecords {
+		add(rec.Provider)
+	}
+	if len(out) > 0 {
+		return out
+	}
+
+	if len(w.ExternalIDs) > 0 {
+		keys := make([]string, 0, len(w.ExternalIDs))
+		for p := range w.ExternalIDs {
+			keys = append(keys, string(p))
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			add(domain.Provider(k))
+		}
+	}
+	for _, c := range w.FullTextCandidates {
+		add(c.Provider)
+	}
+	if len(w.Provenance) > 0 {
+		fields := make([]string, 0, len(w.Provenance))
+		for field := range w.Provenance {
+			fields = append(fields, field)
+		}
+		sort.Strings(fields)
+		for _, field := range fields {
+			for _, fs := range w.Provenance[field] {
+				add(fs.Provider)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
