@@ -1,0 +1,31 @@
+{
+  "result": "success",
+  "data": {
+    "pagerFilter": {
+      "currentpage": 1,
+      "maxresult": 10,
+      "totalpage": 51,
+      "totalrecord": 503,
+      "records": [
+        {
+          "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+          "doi": "10.11884/HPLPB202638.260136",
+          "titleCn": "脉冲功率技术研究进展",
+          "titleEn": "Research Progress of Pulsed Power Technology",
+          "authorNameCn": "Fixture Author A; Fixture Author B",
+          "authorNameEn": "Fixture Author A; Fixture Author B",
+          "year": "2026",
+          "abstractinfoCn": "本文综述脉冲功率技术在高功率激光与粒子束领域的研究进展与应用前景。",
+          "abstractinfoEn": "This paper reviews research progress and applications of pulsed power technology in high-power laser and particle beams.",
+          "pdfAccess": true,
+          "articleBusiness": {
+            "pdfFileName": "HPLPB202638.260136.pdf",
+            "pdfFileSizeInt": 1048576,
+            "pdfDownCount": 42
+          }
+        }
+      ]
+    },
+    "sortField": {}
+  }
+}

@@ -1,0 +1,325 @@
+// Package app implements application use-cases over providers, venues, and downloads.
+package app
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"academic-search/internal/access"
+	"academic-search/internal/apperr"
+	"academic-search/internal/domain"
+	"academic-search/internal/provider"
+	"academic-search/internal/venue"
+)
+
+const (
+	defaultSearchLimit = 25
+	maxSearchLimit     = 100
+	defaultCacheTTL    = 24 * time.Hour
+	cacheProviderKey   = "app"
+
+	sortRelevance = "relevance"
+	sortYear      = "year"
+	sortCitations = "citations"
+)
+
+// ProviderFailure is a sanitized partial-failure record for one upstream operation.
+type ProviderFailure struct {
+	Provider  domain.Provider `json:"provider"`
+	Operation string          `json:"operation"`
+	Code      apperr.Code     `json:"code"`
+	Message   string          `json:"message"`
+}
+
+// SearchInput is the application-level paper search request.
+type SearchInput struct {
+	Query          string
+	Venues         []string
+	Authors        []string
+	FromYear       int
+	ToYear         int
+	OpenAccessOnly bool
+	Sources        []domain.Provider
+	Sort           string
+	Limit          int
+	Cursor         string
+}
+
+// SearchOutput is a merged search page plus optional partial failures.
+type SearchOutput struct {
+	Works      []domain.Work     `json:"works"`
+	Failures   []ProviderFailure `json:"failures,omitempty"`
+	NextCursor string            `json:"next_cursor,omitempty"`
+}
+
+// Identifier selects exactly one paper identity for detail lookup.
+type Identifier struct {
+	DOI        string
+	OpenAlexID string
+	IEEEID     string
+	ArXivID    string
+	InternalID string
+}
+
+// FullTextOutput is ranked full-text candidates plus optional partial failures.
+type FullTextOutput struct {
+	Candidates []domain.FullTextCandidate `json:"candidates"`
+	Failures   []ProviderFailure          `json:"failures,omitempty"`
+}
+
+// ProviderStatus describes configuration health for one provider.
+type ProviderStatus struct {
+	Provider           domain.Provider `json:"provider"`
+	Enabled            bool            `json:"enabled"`
+	Experimental       bool            `json:"experimental"`
+	MissingCredentials []string        `json:"missing_credentials,omitempty"`
+	Message            string          `json:"message,omitempty"`
+}
+
+// OpenAlexGetter resolves OpenAlex work IDs.
+type OpenAlexGetter interface {
+	GetByID(context.Context, string) (domain.Work, error)
+}
+
+// IEEEGetter resolves IEEE article IDs.
+type IEEEGetter interface {
+	GetByArticleID(context.Context, string) (domain.Work, error)
+}
+
+// ArXivGetter resolves arXiv IDs.
+type ArXivGetter interface {
+	GetByArXivID(context.Context, string) (domain.Work, error)
+}
+
+// Cache is an optional byte cache for successful search pages.
+type Cache interface {
+	GetCache(context.Context, string) ([]byte, bool, error)
+	PutCache(context.Context, string, domain.Provider, []byte, time.Duration) error
+}
+
+// Downloader fetches a full-text candidate into a download record.
+type Downloader interface {
+	Download(context.Context, string, domain.FullTextCandidate, string, access.Credentials) (domain.DownloadRecord, error)
+}
+
+// Options configures the application service.
+type Options struct {
+	Venues          *venue.Registry
+	Searchers       []provider.Searcher
+	DOIResolvers    []provider.Detailer
+	FullTextFinders []provider.FullTextFinder
+	OpenAlex        OpenAlexGetter
+	IEEE            IEEEGetter
+	ArXiv           ArXivGetter
+	Cache           Cache
+	CacheTTL        time.Duration
+	Downloader      Downloader
+	Credentials     access.Credentials
+	Statuses        []ProviderStatus
+}
+
+// Service orchestrates multi-provider scholarly use-cases.
+type Service struct {
+	venues          *venue.Registry
+	searchers       map[domain.Provider]provider.Searcher
+	searcherOrder   []domain.Provider
+	doiResolvers    []provider.Detailer
+	fullTextFinders []provider.FullTextFinder
+	openAlex        OpenAlexGetter
+	ieee            IEEEGetter
+	arXiv           ArXivGetter
+	cache           Cache
+	cacheTTL        time.Duration
+	downloader      Downloader
+	credentials     access.Credentials
+	statuses        []ProviderStatus
+	candidateMu     sync.Mutex
+	candidates      map[string]candidateEntry
+	candidateTTL    time.Duration
+	maxCandidates   int
+}
+
+// New validates options and returns a ready Service.
+func New(opts Options) (*Service, error) {
+	if opts.Venues == nil {
+		return nil, apperr.New(apperr.CodeInvalidArgument, "venues registry is required")
+	}
+	if len(opts.Searchers) == 0 {
+		return nil, apperr.New(apperr.CodeInvalidArgument, "at least one searcher is required")
+	}
+	if opts.Downloader == nil {
+		return nil, apperr.New(apperr.CodeInvalidArgument, "downloader is required")
+	}
+
+	searchers := make(map[domain.Provider]provider.Searcher, len(opts.Searchers))
+	order := make([]domain.Provider, 0, len(opts.Searchers))
+	for _, s := range opts.Searchers {
+		if s == nil {
+			return nil, apperr.New(apperr.CodeInvalidArgument, "searcher must not be nil")
+		}
+		name := s.Name()
+		if _, exists := searchers[name]; exists {
+			return nil, apperr.New(apperr.CodeInvalidArgument, fmt.Sprintf("duplicate searcher %q", name))
+		}
+		searchers[name] = s
+		order = append(order, name)
+	}
+
+	ttl := opts.CacheTTL
+	if ttl <= 0 {
+		ttl = defaultCacheTTL
+	}
+
+	resolvers := make([]provider.Detailer, 0, len(opts.DOIResolvers))
+	for _, r := range opts.DOIResolvers {
+		if r == nil {
+			return nil, apperr.New(apperr.CodeInvalidArgument, "doi resolver must not be nil")
+		}
+		resolvers = append(resolvers, r)
+	}
+
+	finders := make([]provider.FullTextFinder, 0, len(opts.FullTextFinders))
+	for _, f := range opts.FullTextFinders {
+		if f == nil {
+			return nil, apperr.New(apperr.CodeInvalidArgument, "fulltext finder must not be nil")
+		}
+		finders = append(finders, f)
+	}
+
+	return &Service{
+		venues:          opts.Venues,
+		searchers:       searchers,
+		searcherOrder:   order,
+		doiResolvers:    resolvers,
+		fullTextFinders: finders,
+		openAlex:        opts.OpenAlex,
+		ieee:            opts.IEEE,
+		arXiv:           opts.ArXiv,
+		cache:           opts.Cache,
+		cacheTTL:        ttl,
+		downloader:      opts.Downloader,
+		credentials:     cloneCredentials(opts.Credentials),
+		statuses:        cloneStatuses(opts.Statuses),
+		candidates:      make(map[string]candidateEntry),
+		candidateTTL:    30 * time.Minute,
+		maxCandidates:   4096,
+	}, nil
+}
+
+// ListVenues returns defensive venue copies from the registry.
+func (s *Service) ListVenues() []domain.Venue {
+	if s == nil || s.venues == nil {
+		return nil
+	}
+	return s.venues.List()
+}
+
+// Status returns defensive copies of configured provider statuses in stable order.
+func (s *Service) Status() []ProviderStatus {
+	if s == nil {
+		return nil
+	}
+	out := cloneStatuses(s.statuses)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].Message < out[j].Message
+	})
+	return out
+}
+
+func cloneCredentials(in access.Credentials) access.Credentials {
+	if in == nil {
+		return nil
+	}
+	out := make(access.Credentials, len(in))
+	for provider, byAuth := range in {
+		if byAuth == nil {
+			out[provider] = nil
+			continue
+		}
+		inner := make(map[domain.AuthRequirement]bool, len(byAuth))
+		for k, v := range byAuth {
+			inner[k] = v
+		}
+		out[provider] = inner
+	}
+	return out
+}
+
+func cloneStatuses(in []ProviderStatus) []ProviderStatus {
+	if in == nil {
+		return nil
+	}
+	out := make([]ProviderStatus, len(in))
+	for i, st := range in {
+		out[i] = ProviderStatus{
+			Provider:     st.Provider,
+			Enabled:      st.Enabled,
+			Experimental: st.Experimental,
+			Message:      st.Message,
+		}
+		if st.MissingCredentials != nil {
+			out[i].MissingCredentials = append([]string(nil), st.MissingCredentials...)
+		}
+	}
+	return out
+}
+
+func cloneSearchOutput(in SearchOutput) SearchOutput {
+	out := SearchOutput{NextCursor: in.NextCursor}
+	if in.Works != nil {
+		out.Works = make([]domain.Work, len(in.Works))
+		for i := range in.Works {
+			out.Works[i] = domain.MergeWork(in.Works[i], domain.Work{})
+		}
+	}
+	if in.Failures != nil {
+		out.Failures = append([]ProviderFailure(nil), in.Failures...)
+	}
+	return out
+}
+
+func cloneWork(w domain.Work) domain.Work {
+	return domain.MergeWork(w, domain.Work{})
+}
+
+func cloneCandidates(in []domain.FullTextCandidate) []domain.FullTextCandidate {
+	if in == nil {
+		return nil
+	}
+	out := make([]domain.FullTextCandidate, len(in))
+	copy(out, in)
+	return out
+}
+
+func providerFailure(p domain.Provider, operation string, err error, generic string) ProviderFailure {
+	code := apperr.CodeInternal
+	if err != nil {
+		code = apperr.CodeOf(err)
+	}
+	msg := strings.TrimSpace(generic)
+	if msg == "" {
+		msg = "provider operation failed"
+	}
+	return ProviderFailure{
+		Provider:  p,
+		Operation: operation,
+		Code:      code,
+		Message:   msg,
+	}
+}
+
+func nonEmpty(ss ...string) bool {
+	for _, s := range ss {
+		if strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	return false
+}

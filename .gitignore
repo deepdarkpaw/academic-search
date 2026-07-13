@@ -1,0 +1,70 @@
+# Documentation generated for local agent workflows
+*.md
+!README.md
+
+# Agent / IDE / editor
+.pi-subagents/
+.claude/
+.cursor/
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Go build artifacts
+bin/
+pkg/
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+
+# Project binaries
+academic-search
+academic-search.exe
+academic-search-credential
+academic-search-credential.exe
+
+# Backup files
+*.bak
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Common build outputs
+build/
+dist/
+target/
+
+# Shared libraries
+*.dll
+*.so
+*.dylib
+*.bin
+
+# Logs, temporary files, and OS junk
+*.log
+*.tmp
+*.temp
+~*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local configuration (may contain email, API refs, paths)
+configs/config.yaml
+.env
+.env.*
+
+# Runtime data and downloaded artifacts
+data/
+downloads/
+*.db
+*.db-shm
+*.db-wal
+*.pdf

@@ -1,0 +1,91 @@
+server:
+  name: academic-search
+  version: dev
+
+paths:
+  data_root: data
+  download_root: downloads
+  venues: configs/venues.yaml
+
+database:
+  path: data/academic-search.db
+
+cache:
+  ttl: 24h
+  max_bytes: 536870912
+
+download:
+  concurrency: 3
+  max_bytes: 2147483648
+
+providers:
+  # Official metadata APIs
+  crossref:
+    enabled: true
+    base_url: https://api.crossref.org
+    timeout: 30s
+    requests_per_second: 3
+  openalex:
+    enabled: true
+    base_url: https://api.openalex.org
+    timeout: 30s
+    requests_per_second: 10
+    # Optional API key stored in OS keyring under this reference name.
+    credential_ref: openalex_api_key
+  unpaywall:
+    enabled: true
+    base_url: https://api.unpaywall.org
+    timeout: 30s
+    requests_per_second: 3
+    # REQUIRED: replace this placeholder with a real contact email before use.
+    # Unpaywall stays disabled while email is empty or uses example.com.
+    email: researcher@example.com
+  arxiv:
+    enabled: true
+    base_url: https://export.arxiv.org
+    timeout: 30s
+    requests_per_second: 1
+  ieee:
+    enabled: false
+    base_url: https://ieeexploreapi.ieee.org
+    timeout: 30s
+    requests_per_second: 2
+    # Secrets are resolved from OS keyring by reference only.
+    credential_ref: ieee_api_key
+    refresh_token_ref: ieee_refresh_token
+    cookie_ref: ieee_subscription_cookie
+    cookie_host: ieeexplore.ieee.org
+
+  # Stable publisher adapters (anonymous HTML / documented site endpoints)
+  hplpb:
+    enabled: true
+    # HPLPB (强激光与粒子束): POST /data/search/searchResult, GET /cn/article/doi/{doi}
+    base_url: https://www.hplpb.com.cn
+    timeout: 30s
+    requests_per_second: 2
+  cambridge:
+    enabled: true
+    # Cambridge Core / HPLSE listing: GET /core/journals/high-power-laser-science-and-engineering/listing
+    base_url: https://www.cambridge.org
+    timeout: 30s
+    requests_per_second: 0.5
+
+  # Experimental / default-off
+  optica:
+    enabled: false
+    # Experimental Optica search_wrapper.cfm JSON adapter (often CAPTCHA/WAF).
+    base_url: https://opg.optica.org
+    timeout: 30s
+    requests_per_second: 0.5
+  opticsjournal:
+    enabled: false
+    # Detail/PDF parser only (no Searcher/DOI interface); default-off due to WAF.
+    base_url: https://www.opticsjournal.net
+    timeout: 30s
+    requests_per_second: 0.25
+  sciengine:
+    enabled: false
+    # Experimental IRLA/SciEngine: POST /SciSearch/searchNew, GET /restData/initArticle
+    base_url: https://www.sciengine.com
+    timeout: 30s
+    requests_per_second: 0.5

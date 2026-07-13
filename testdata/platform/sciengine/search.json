@@ -1,0 +1,43 @@
+{
+  "form": {
+    "count": 1
+  },
+  "list": [
+    {
+      "recordId": "BFDE35F283DB45138092CB6ACBBAC5BC",
+      "recordBaseId": "87C8F09AD88C48E1AC7C03969ACEAF24",
+      "doi": "10.3788/IRLA20220105",
+      "title_cn": "红外激光探测技术研究",
+      "title_en": "Research on Infrared Laser Detection Technology",
+      "fullname_cn": "Fixture Author C; Fixture Author D",
+      "fullname_en": "Fixture Author C; Fixture Author D",
+      "journalTitle_cn": "红外与激光工程",
+      "journalTitle_en": "Infrared and Laser Engineering",
+      "intro_cn": "本文研究红外激光探测技术的关键方法与实验结果。",
+      "intro_en": "This paper studies key methods and experimental results of infrared laser detection technology.",
+      "pubYear": "2022",
+      "volumeCode": "51",
+      "issueCode": "1",
+      "issn": "1007-2276",
+      "fla": "IRLA",
+      "articleRight": {
+        "access": true,
+        "displayResorceName": "Free Content"
+      },
+      "buyStatus": 0,
+      "downloadNum": 128,
+      "timesCited": 5
+    }
+  ],
+  "journalTitle": {},
+  "fullname": {},
+  "pubYear": {},
+  "articleType": {},
+  "theme": {},
+  "publisher": {},
+  "searchJournal": {},
+  "pubTitle": {},
+  "searchValue": "红外激光",
+  "relateList": [],
+  "relateJournal": []
+}

@@ -1,0 +1,271 @@
+package crossref
+
+import (
+	"strings"
+	"time"
+
+	"academic-search/internal/domain"
+)
+
+type searchResponse struct {
+	Message searchMessage `json:"message"`
+}
+
+type searchMessage struct {
+	NextCursor string         `json:"next-cursor"`
+	Items      []crossrefWork `json:"items"`
+}
+
+type detailResponse struct {
+	Message crossrefWork `json:"message"`
+}
+
+type crossrefWork struct {
+	DOI                 string            `json:"DOI"`
+	URL                 string            `json:"URL"`
+	Title               []string          `json:"title"`
+	Author              []crossrefAuthor  `json:"author"`
+	Abstract            string            `json:"abstract"`
+	PublishedPrint      crossrefDate      `json:"published-print"`
+	PublishedOnline     crossrefDate      `json:"published-online"`
+	Issued              crossrefDate      `json:"issued"`
+	IsReferencedByCount int64             `json:"is-referenced-by-count"`
+	Link                []crossrefLink    `json:"link"`
+	License             []crossrefLicense `json:"license"`
+}
+
+type crossrefAuthor struct {
+	Given  string `json:"given"`
+	Family string `json:"family"`
+	Name   string `json:"name"`
+	ORCID  string `json:"ORCID"`
+}
+
+type crossrefDate struct {
+	DateParts [][]int `json:"date-parts"`
+}
+
+type crossrefLink struct {
+	URL                 string `json:"URL"`
+	ContentType         string `json:"content-type"`
+	IntendedApplication string `json:"intended-application"`
+}
+
+type crossrefLicense struct {
+	URL string `json:"URL"`
+}
+
+func mapWork(item crossrefWork, retrievedAt time.Time) domain.Work {
+	doi, doiOK := domain.NormalizeDOI(item.DOI)
+	title := firstNonEmpty(item.Title)
+	authors := mapAuthors(item.Author)
+	abstract := strings.TrimSpace(item.Abstract)
+	year := earliestYear(item.PublishedPrint, item.PublishedOnline, item.Issued)
+	licenseURL := firstLicenseURL(item.License)
+
+	originalID := strings.TrimSpace(item.DOI)
+	if originalID == "" {
+		originalID = strings.TrimSpace(item.URL)
+	}
+	sourceURL := strings.TrimSpace(item.URL)
+	if sourceURL == "" && doiOK {
+		sourceURL = "https://doi.org/" + doi
+	}
+
+	rights := rightsFromLicenseURL(licenseURL, retrievedAt)
+
+	record := domain.ProviderRecord{
+		Provider:    domain.ProviderCrossref,
+		OriginalID:  originalID,
+		SourceURL:   sourceURL,
+		RetrievedAt: retrievedAt,
+		Rights:      rights,
+	}
+
+	work := domain.Work{
+		Title:           title,
+		Authors:         authors,
+		Abstract:        abstract,
+		Year:            year,
+		CitationCount:   item.IsReferencedByCount,
+		ProviderRecords: []domain.ProviderRecord{record},
+		Provenance:      map[string][]domain.FieldSource{},
+	}
+	if doiOK {
+		work.DOI = doi
+		work.ID = "doi:" + doi
+		work.ExternalIDs = map[domain.Provider]string{
+			domain.ProviderCrossref: doi,
+		}
+	} else if originalID != "" {
+		work.ExternalIDs = map[domain.Provider]string{
+			domain.ProviderCrossref: originalID,
+		}
+	}
+
+	source := domain.FieldSource{
+		Provider:    domain.ProviderCrossref,
+		RecordID:    record.OriginalID,
+		SourceURL:   record.SourceURL,
+		RetrievedAt: retrievedAt,
+	}
+	addProvenance(work.Provenance, "doi", work.DOI, source)
+	addProvenance(work.Provenance, "title", work.Title, source)
+	if len(work.Authors) > 0 {
+		work.Provenance["authors"] = []domain.FieldSource{source}
+	}
+	addProvenance(work.Provenance, "abstract", work.Abstract, source)
+	if work.Year != 0 {
+		work.Provenance["year"] = []domain.FieldSource{source}
+	}
+	if work.CitationCount != 0 {
+		work.Provenance["citation_count"] = []domain.FieldSource{source}
+	}
+
+	work.FullTextCandidates = mapFullText(item.Link, licenseURL, sourceURL, retrievedAt)
+	return work
+}
+
+func mapAuthors(authors []crossrefAuthor) []domain.Author {
+	if len(authors) == 0 {
+		return nil
+	}
+	out := make([]domain.Author, 0, len(authors))
+	for _, a := range authors {
+		given := strings.TrimSpace(a.Given)
+		family := strings.TrimSpace(a.Family)
+		name := strings.TrimSpace(a.Name)
+		if name == "" {
+			name = strings.TrimSpace(strings.Join([]string{given, family}, " "))
+		}
+		orcid := normalizeORCID(a.ORCID)
+		if name == "" && given == "" && family == "" && orcid == "" {
+			continue
+		}
+		out = append(out, domain.Author{
+			Name:   name,
+			Given:  given,
+			Family: family,
+			ORCID:  orcid,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func mapFullText(links []crossrefLink, licenseURL, landingURL string, retrievedAt time.Time) []domain.FullTextCandidate {
+	if len(links) == 0 {
+		return nil
+	}
+	out := make([]domain.FullTextCandidate, 0, len(links))
+	for _, link := range links {
+		if strings.EqualFold(strings.TrimSpace(link.IntendedApplication), "similarity-checking") {
+			continue
+		}
+		contentType := strings.TrimSpace(link.ContentType)
+		if !strings.Contains(strings.ToLower(contentType), "pdf") {
+			continue
+		}
+		url := strings.TrimSpace(link.URL)
+		if url == "" {
+			continue
+		}
+		rights := rightsFromLicenseURL(licenseURL, retrievedAt)
+		out = append(out, domain.FullTextCandidate{
+			Provider:       domain.ProviderCrossref,
+			URL:            url,
+			LandingPageURL: landingURL,
+			Version:        domain.VersionUnknown,
+			Rights:         rights,
+			Auth:           domain.AuthNone,
+			Confidence:     0.5,
+			MIMEType:       contentType,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func earliestYear(dates ...crossrefDate) int {
+	min := 0
+	for _, d := range dates {
+		y := yearFromDate(d)
+		if y <= 0 {
+			continue
+		}
+		if min == 0 || y < min {
+			min = y
+		}
+	}
+	return min
+}
+
+func yearFromDate(d crossrefDate) int {
+	if len(d.DateParts) == 0 || len(d.DateParts[0]) == 0 {
+		return 0
+	}
+	return d.DateParts[0][0]
+}
+
+func firstNonEmpty(values []string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func firstLicenseURL(licenses []crossrefLicense) string {
+	for _, lic := range licenses {
+		if u := strings.TrimSpace(lic.URL); u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
+func rightsFromLicenseURL(licenseURL string, retrievedAt time.Time) domain.RightsStatus {
+	rights := domain.RightsStatus{Access: domain.AccessUnknown}
+	licenseURL = strings.TrimSpace(licenseURL)
+	if licenseURL == "" {
+		return rights
+	}
+	rights.LicenseURL = licenseURL
+	rights.VerifiedAt = retrievedAt
+	lower := strings.ToLower(licenseURL)
+	if strings.Contains(lower, "creativecommons.org/licenses/") ||
+		strings.Contains(lower, "creativecommons.org/publicdomain/") {
+		rights.Access = domain.AccessOpenLicense
+	}
+	return rights
+}
+
+func normalizeORCID(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	lower := strings.ToLower(s)
+	prefixes := []string{
+		"https://orcid.org/",
+		"http://orcid.org/",
+	}
+	for _, p := range prefixes {
+		if strings.HasPrefix(lower, p) {
+			return strings.TrimSpace(s[len(p):])
+		}
+	}
+	return s
+}
+
+func addProvenance(m map[string][]domain.FieldSource, field, value string, source domain.FieldSource) {
+	if strings.TrimSpace(value) == "" {
+		return
+	}
+	m[field] = []domain.FieldSource{source}
+}

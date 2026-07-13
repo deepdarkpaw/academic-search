@@ -1,0 +1,25 @@
+{
+  "response": {
+    "total": 1,
+    "start": 1,
+    "page-length": 10,
+    "result": [
+      {
+        "data": {
+          "title": "Mode-locked fiber laser for high-resolution sensing",
+          "author": "Fixture Author E; Fixture Author F",
+          "name": "Optics Letters",
+          "doi": "10.1364/OL.fixture.000001",
+          "access": "open",
+          "imgUri": "ol-fixture-000001",
+          "path": "/ol/abstract.cfm?uri=ol-fixture-000001",
+          "has-pdf": true,
+          "has-html": true,
+          "abstracts": "A fixture abstract for Optica search contract tests on mode-locked fiber lasers.",
+          "years": "2024",
+          "citations": 3
+        }
+      }
+    ]
+  }
+}

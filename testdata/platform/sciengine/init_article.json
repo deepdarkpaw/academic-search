@@ -1,0 +1,51 @@
+{
+  "article": {
+    "id": "BFDE35F283DB45138092CB6ACBBAC5BC",
+    "baseId": "87C8F09AD88C48E1AC7C03969ACEAF24",
+    "doi": "10.3788/IRLA20220105",
+    "title": "红外激光探测技术研究",
+    "journalTitle": "红外与激光工程",
+    "issn": "1007-2276",
+    "pubYear": "2022",
+    "pubMonth": "1",
+    "volumeCode": "51",
+    "issueCode": "1",
+    "spage": "20220105",
+    "epage": "20220105",
+    "intro": "本文研究红外激光探测技术的关键方法与实验结果。",
+    "pdfPath": "/1007-2276/87C8F09AD88C48E1AC7C03969ACEAF24.pdf",
+    "pdfMarkPath": "/1007-2276/87C8F09AD88C48E1AC7C03969ACEAF24-mark.pdf",
+    "resourseId": "fixture-resource-id",
+    "buyStatus": 0,
+    "status": 1
+  },
+  "articleRight": {
+    "access": true,
+    "displayResorceName": "Free Content"
+  },
+  "metaInfo": {
+    "doi": "10.3788/IRLA20220105",
+    "issn": "1007-2276",
+    "eissn": "2097-7670",
+    "fla": "IRLA"
+  },
+  "authorList": [
+    {
+      "name": "Fixture Author C",
+      "order": 1
+    },
+    {
+      "name": "Fixture Author D",
+      "order": 2
+    }
+  ],
+  "affList": [],
+  "keywordList": [],
+  "figureList": [],
+  "PrevArticle": null,
+  "NextArticle": null,
+  "journalType": "IRLA",
+  "isAuth": false,
+  "islease": true,
+  "pdfPath": "https://www.sciengine.com/parse/download/pdf"
+}

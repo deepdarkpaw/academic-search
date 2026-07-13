@@ -1,0 +1,199 @@
+venues:
+  - id: optics-letters
+    name: Optics Letters
+    aliases:
+      - Opt. Lett.
+      - OL
+    issns:
+      - 0146-9592
+      - 1539-4794
+    publisher: Optica
+    platforms:
+      - optica
+    target: true
+
+  - id: optics-express
+    name: Optics Express
+    aliases:
+      - Opt. Express
+      - OE
+    issns:
+      - 1094-4087
+    publisher: Optica
+    platforms:
+      - optica
+    target: true
+
+  - id: photonics-research
+    name: Photonics Research
+    aliases:
+      - Photon. Res.
+      - PR
+    issns:
+      - 2327-9125
+    publisher: Optica / Chinese Laser Press
+    platforms:
+      - optica
+    target: true
+
+  - id: applied-optics
+    name: Applied Optics
+    aliases:
+      - Appl. Opt.
+      - AO
+    issns:
+      - 1559-128X
+      - 2155-3165
+      - 0003-6935
+      - 1539-4522
+    publisher: Optica
+    platforms:
+      - optica
+    target: true
+
+  - id: ieee-journal-of-quantum-electronics
+    name: IEEE Journal of Quantum Electronics
+    aliases:
+      - IEEE J. Quantum Electron.
+      - IEEE JQE
+      - JQE
+    issns:
+      - 0018-9197
+      - 1558-1713
+    publisher: IEEE
+    platforms:
+      - ieee-xplore
+    target: true
+
+  - id: ieee-journal-of-selected-topics-in-quantum-electronics
+    name: IEEE Journal of Selected Topics in Quantum Electronics
+    aliases:
+      - IEEE J. Sel. Top. Quantum Electron.
+      - IEEE JSTQE
+      - JSTQE
+    issns:
+      - 1077-260X
+      - 1558-4542
+    publisher: IEEE
+    platforms:
+      - ieee-xplore
+    target: true
+
+  - id: ieee-photonics-technology-letters
+    name: IEEE Photonics Technology Letters
+    aliases:
+      - IEEE Photon. Technol. Lett.
+      - IEEE PTL
+      - PTL
+    issns:
+      - 1041-1135
+      - 1941-0174
+    publisher: IEEE
+    platforms:
+      - ieee-xplore
+    target: true
+
+  - id: ieee-photonics-journal
+    name: IEEE Photonics Journal
+    aliases:
+      - IEEE Photon. J.
+      - IEEE PJ
+    issns:
+      - 1943-0647
+      - 1943-0655
+    publisher: IEEE
+    platforms:
+      - ieee-xplore
+    target: true
+
+  - id: high-power-laser-science-and-engineering
+    name: High Power Laser Science and Engineering
+    aliases:
+      - High Power Laser Sci. Eng.
+      - HPLSE
+    issns:
+      - 2095-4719
+      - 2052-3289
+    publisher: Cambridge University Press / Chinese Laser Press
+    platforms:
+      - cambridge-core
+    target: true
+
+  - id: chinese-journal-of-lasers
+    name: 中国激光
+    aliases:
+      - Chinese Journal of Lasers
+      - Chin. J. Lasers
+      - CJL
+    issns:
+      - 0258-7025
+    publisher: Chinese Laser Press
+    platforms:
+      - opticsjournal
+    target: true
+
+  - id: acta-optica-sinica
+    name: 光学学报
+    aliases:
+      - Acta Optica Sinica
+      - Acta Opt. Sin.
+      - AOS
+    issns:
+      - 0253-2239
+    publisher: Chinese Laser Press
+    platforms:
+      - opticsjournal
+    target: true
+
+  - id: laser-and-optoelectronics-progress
+    name: 激光与光电子学进展
+    aliases:
+      - Laser & Optoelectronics Progress
+      - Laser and Optoelectronics Progress
+      - LOP
+    issns:
+      - 1006-4125
+    publisher: Chinese Laser Press
+    platforms:
+      - opticsjournal
+    target: true
+
+  - id: acta-photonica-sinica
+    name: 光子学报
+    aliases:
+      - Acta Photonica Sinica
+      - Acta Photon. Sin.
+      - APS
+    issns:
+      - 1004-4213
+    publisher: Chinese Laser Press
+    platforms:
+      - opticsjournal
+    target: true
+
+  - id: high-power-laser-and-particle-beams
+    name: 强激光与粒子束
+    aliases:
+      - High Power Laser and Particle Beams
+      - High Power Laser Part. Beams
+      - HPLPB
+    issns:
+      - 1001-4322
+    publisher: Institute of Applied Physics and Computational Mathematics
+    platforms:
+      - hplpb
+    target: true
+
+  - id: infrared-and-laser-engineering
+    name: 红外与激光工程
+    aliases:
+      - Infrared and Laser Engineering
+      - Infrared Laser Eng.
+      - IRLA
+    issns:
+      - 1007-2276
+      - 2097-7670
+    publisher: Chinese Society of Astronautics
+    platforms:
+      - sciengine
+    target: true
