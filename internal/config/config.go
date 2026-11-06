@@ -18,6 +18,7 @@ type Config struct {
 	Database  DatabaseConfig            `yaml:"database"`
 	Cache     CacheConfig               `yaml:"cache"`
 	Download  DownloadConfig            `yaml:"download"`
+	Research  ResearchConfig            `yaml:"research"`
 	Providers map[string]ProviderConfig `yaml:"providers"`
 }
 
@@ -46,17 +47,32 @@ type DownloadConfig struct {
 	MaxBytes    int64 `yaml:"max_bytes"`
 }
 
+// ResearchConfig bounds durable research runs.
+type ResearchConfig struct {
+	MaxConcurrency     int           `yaml:"max_concurrency"`
+	MaxRequestsPerStep int           `yaml:"max_requests_per_step"`
+	StepTimeout        time.Duration `yaml:"step_timeout"`
+	MaxRecordsPerRun   int           `yaml:"max_records_per_run"`
+	MaxQueryVariants   int           `yaml:"max_query_variants"`
+	Retention          time.Duration `yaml:"retention"`
+}
+
 // ProviderConfig contains public endpoint settings and references to secrets.
 type ProviderConfig struct {
-	Enabled         bool          `yaml:"enabled"`
-	BaseURL         string        `yaml:"base_url"`
-	Timeout         time.Duration `yaml:"timeout"`
-	RequestsPerSec  float64       `yaml:"requests_per_second"`
-	CredentialRef   string        `yaml:"credential_ref"`
-	RefreshTokenRef string        `yaml:"refresh_token_ref"`
-	CookieRef       string        `yaml:"cookie_ref"`
-	CookieHost      string        `yaml:"cookie_host"`
-	Email           string        `yaml:"email"`
+	Enabled              bool          `yaml:"enabled"`
+	BaseURL              string        `yaml:"base_url"`
+	Timeout              time.Duration `yaml:"timeout"`
+	RequestsPerSec       float64       `yaml:"requests_per_second"`
+	CredentialRef        string        `yaml:"credential_ref"`
+	RefreshTokenRef      string        `yaml:"refresh_token_ref"`
+	CookieRef            string        `yaml:"cookie_ref"`
+	CookieHost           string        `yaml:"cookie_host"`
+	InstitutionTokenRef  string        `yaml:"institution_token_ref"`
+	Email                string        `yaml:"email"`
+	APIVariant           string        `yaml:"api_variant"`
+	AccountPlan          string        `yaml:"account_plan"`
+	Database             string        `yaml:"database"`
+	DailyRequestBudget   int           `yaml:"daily_request_budget"`
 }
 
 // Default returns conservative local defaults.
@@ -71,6 +87,14 @@ func Default() Config {
 		Database: DatabaseConfig{Path: filepath.Join("data", "academic-search.db")},
 		Cache:    CacheConfig{TTL: 24 * time.Hour, MaxBytes: 512 << 20},
 		Download: DownloadConfig{Concurrency: 3, MaxBytes: 2 << 30},
+		Research: ResearchConfig{
+			MaxConcurrency:     6,
+			MaxRequestsPerStep: 32,
+			StepTimeout:        60 * time.Second,
+			MaxRecordsPerRun:   100000,
+			MaxQueryVariants:   12,
+			Retention:          720 * time.Hour,
+		},
 		Providers: map[string]ProviderConfig{
 			"crossref":      {Enabled: true, BaseURL: "https://api.crossref.org", Timeout: 30 * time.Second, RequestsPerSec: 3},
 			"openalex":      {Enabled: true, BaseURL: "https://api.openalex.org", Timeout: 30 * time.Second, RequestsPerSec: 10},
@@ -82,6 +106,9 @@ func Default() Config {
 			"optica":        {Enabled: false, BaseURL: "https://opg.optica.org", Timeout: 30 * time.Second, RequestsPerSec: 0.5},
 			"opticsjournal": {Enabled: false, BaseURL: "https://www.opticsjournal.net", Timeout: 30 * time.Second, RequestsPerSec: 0.25},
 			"sciengine":     {Enabled: false, BaseURL: "https://www.sciengine.com", Timeout: 30 * time.Second, RequestsPerSec: 0.5},
+			"wos":           {Enabled: false, BaseURL: "https://api.clarivate.com", Timeout: 30 * time.Second, RequestsPerSec: 2, APIVariant: "starter", Database: "WOS"},
+			"springer":      {Enabled: false, BaseURL: "https://api.springernature.com", Timeout: 30 * time.Second, RequestsPerSec: 1, AccountPlan: "basic"},
+			"sciencedirect": {Enabled: false, BaseURL: "https://api.elsevier.com", Timeout: 30 * time.Second, RequestsPerSec: 2},
 		},
 	}
 }
@@ -122,6 +149,9 @@ func (c Config) Validate() error {
 	}
 	if c.Download.Concurrency < 1 || c.Download.MaxBytes <= 0 {
 		return errors.New("download.concurrency and download.max_bytes must be positive")
+	}
+	if c.Research.MaxConcurrency < 1 || c.Research.MaxRequestsPerStep < 1 || c.Research.StepTimeout <= 0 || c.Research.MaxRecordsPerRun < 1 || c.Research.MaxQueryVariants < 1 || c.Research.Retention <= 0 {
+		return errors.New("research concurrency, step budget, record limit, query variants, and retention must be positive")
 	}
 	for name, provider := range c.Providers {
 		if !provider.Enabled {

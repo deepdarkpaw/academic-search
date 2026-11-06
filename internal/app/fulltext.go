@@ -98,6 +98,9 @@ func (s *Service) DownloadPDF(ctx context.Context, workID string, candidate doma
 	if doi, ok := domain.NormalizeDOI(workID); ok {
 		workID = "doi:" + doi
 	}
+	if candidate.ResolvedArtifactKind() != domain.ArtifactPDF {
+		return domain.DownloadRecord{}, apperr.New(apperr.CodePolicyDenied, "candidate is not a PDF artifact")
+	}
 	if !s.isKnownCandidate(workID, candidate) {
 		return domain.DownloadRecord{}, apperr.New(apperr.CodePolicyDenied, "candidate was not issued by this service")
 	}
@@ -117,8 +120,36 @@ func (s *Service) DownloadPDF(ctx context.Context, workID string, candidate doma
 
 func (s *Service) registerSearchCandidates(works []domain.Work) {
 	for _, work := range works {
-		s.registerCandidates(work.ID, work.FullTextCandidates)
+		s.registerWorkCandidates(work)
 	}
+}
+
+func (s *Service) registerWorkCandidates(work domain.Work) {
+	ids := candidateWorkIDs(work)
+	for _, id := range ids {
+		s.registerCandidates(id, work.FullTextCandidates)
+	}
+}
+
+func candidateWorkIDs(work domain.Work) []string {
+	out := make([]string, 0, 3)
+	seen := map[string]struct{}{}
+	add := func(id string) {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return
+		}
+		if _, ok := seen[id]; ok {
+			return
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	add(work.ID)
+	if doi, ok := domain.NormalizeDOI(work.DOI); ok {
+		add("doi:" + doi)
+	}
+	return out
 }
 
 func (s *Service) registerCandidates(workID string, candidates []domain.FullTextCandidate) {

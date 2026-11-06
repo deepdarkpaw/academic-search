@@ -53,11 +53,20 @@ func Evaluate(candidate domain.FullTextCandidate, creds Credentials) Decision {
 		}
 	}
 
-	if !creds.Has(candidate.Provider, candidate.Auth) {
+	if candidate.ResolvedArtifactKind() != domain.ArtifactPDF && candidate.Rights.Access != domain.AccessLandingPage {
 		return Decision{
 			Allowed: false,
-			Code:    apperr.CodeAuthRequired,
-			Reason:  "required credentials are unavailable",
+			Code:    apperr.CodePolicyDenied,
+			Reason:  "candidate is not a PDF artifact",
+		}
+	}
+	for _, auth := range candidate.EffectiveAuth() {
+		if !creds.Has(candidate.Provider, auth) {
+			return Decision{
+				Allowed: false,
+				Code:    apperr.CodeAuthRequired,
+				Reason:  "required credentials are unavailable",
+			}
 		}
 	}
 

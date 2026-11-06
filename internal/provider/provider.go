@@ -23,6 +23,12 @@ type SearchRequest struct {
 type SearchPage struct {
 	Works      []domain.Work
 	NextCursor string
+	// Total is the provider-reported match count for the current query window.
+	// Zero means the provider did not report a reliable total.
+	Total int64
+	// Scanned is how many upstream records were inspected on this page before
+	// local post-filters. Zero means the adapter did not distinguish the two.
+	Scanned int
 }
 
 // Searcher searches one upstream source.

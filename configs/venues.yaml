@@ -197,3 +197,140 @@ venues:
     platforms:
       - sciengine
     target: true
+
+  - id: optical-engineering
+    name: Optical Engineering
+    aliases:
+      - Opt. Eng.
+      - SPIE Optical Engineering
+      - 光学工程
+    issns:
+      - 0091-3286
+      - 1560-2303
+    publisher: SPIE
+    platforms:
+      - spie
+    target: true
+
+  - id: optica
+    name: Optica
+    aliases:
+      - Optica Journal
+    issns:
+      - 2334-2536
+    publisher: Optica
+    platforms:
+      - optica
+    target: true
+
+  - id: josa-a
+    name: Journal of the Optical Society of America A
+    aliases:
+      - JOSA A
+      - JOSAA
+      - J. Opt. Soc. Am. A
+      - "Journal of the Optical Society of America A: Optics, Image Science, and Vision"
+      - "Journal of the Optical Society of America A: Optics and Image Science"
+    issns:
+      - 1084-7529
+      - 1520-8532
+      - 0740-3232
+    publisher: Optica
+    platforms:
+      - optica
+    target: true
+
+  - id: josa-b
+    name: Journal of the Optical Society of America B
+    aliases:
+      - JOSA B
+      - JOSAB
+      - J. Opt. Soc. Am. B
+      - "Journal of the Optical Society of America B: Optical Physics"
+    issns:
+      - 0740-3224
+      - 1520-8540
+    publisher: Optica
+    platforms:
+      - optica
+    target: true
+
+  - id: chinese-optics-letters
+    name: Chinese Optics Letters
+    aliases:
+      - Chin. Opt. Lett.
+      - COL
+      - 中国光学快报
+    issns:
+      - 1671-7694
+    publisher: Chinese Laser Press
+    platforms:
+      - optica
+      - opticsjournal
+    target: true
+
+  - id: optics-and-laser-technology
+    name: Optics & Laser Technology
+    aliases:
+      - Optics and Laser Technology
+      - Opt. Laser Technol.
+      - OLT
+    issns:
+      - 0030-3992
+      - 1879-2545
+    publisher: Elsevier
+    platforms:
+      - sciencedirect
+    target: true
+
+  - id: optics-and-lasers-in-engineering
+    name: Optics and Lasers in Engineering
+    aliases:
+      - Optics & Lasers in Engineering
+      - Opt. Lasers Eng.
+      - OLE
+    issns:
+      - 0143-8166
+      - 1873-0302
+    publisher: Elsevier
+    platforms:
+      - sciencedirect
+    target: true
+
+  - id: optics-communications
+    name: Optics Communications
+    aliases:
+      - Opt. Commun.
+    issns:
+      - 0030-4018
+      - 1873-0310
+    publisher: Elsevier
+    platforms:
+      - sciencedirect
+    target: true
+
+  - id: optics-and-precision-engineering
+    name: 光学精密工程
+    aliases:
+      - 光学 精密工程
+      - Optics and Precision Engineering
+      - Opt. Precision Eng.
+    issns:
+      - 1004-924X
+    publisher: Changchun Institute of Optics, Fine Mechanics and Physics / China Instrument and Control Society
+    platforms:
+      - eope
+    target: true
+
+  - id: journal-of-applied-optics
+    name: 应用光学
+    aliases:
+      - Journal of Applied Optics
+      - J. Appl. Opt.
+      - JAO
+    issns:
+      - 1002-2082
+    publisher: Xi'an Institute of Applied Optics
+    platforms:
+      - yygx
+    target: true

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"sort"
@@ -72,7 +71,7 @@ type normalizedSearch struct {
 	Limit          int
 	Cursor         string
 	// decoded cursors keyed by job key
-	cursors map[string]string
+	cursors map[string]jobCursor
 }
 
 type resolvedVenue struct {
@@ -126,21 +125,9 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 		limit = maxSearchLimit
 	}
 
-	resolved := make([]resolvedVenue, 0, len(venues))
-	seenVenue := make(map[string]struct{}, len(venues))
-	for _, raw := range venues {
-		v, ok := s.venues.Resolve(raw)
-		if !ok {
-			return normalizedSearch{}, nil, apperr.New(apperr.CodeInvalidArgument, "unknown venue")
-		}
-		if _, dup := seenVenue[v.ID]; dup {
-			continue
-		}
-		seenVenue[v.ID] = struct{}{}
-		resolved = append(resolved, resolvedVenue{
-			Venue: v,
-			ISSNs: append([]string(nil), v.ISSNs...),
-		})
+	resolved, err := s.resolveSearchVenues(venues)
+	if err != nil {
+		return normalizedSearch{}, nil, err
 	}
 
 	sources, err := s.resolveSources(in.Sources)
@@ -148,12 +135,7 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 		return normalizedSearch{}, nil, err
 	}
 
-	cursors, err := decodeCursorMap(in.Cursor)
-	if err != nil {
-		return normalizedSearch{}, nil, err
-	}
-
-	return normalizedSearch{
+	n := normalizedSearch{
 		Query:          query,
 		Venues:         venueIDs(resolved),
 		Authors:        authors,
@@ -164,8 +146,13 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 		Sort:           sortMode,
 		Limit:          limit,
 		Cursor:         strings.TrimSpace(in.Cursor),
-		cursors:        cursors,
-	}, resolved, nil
+	}
+	cursors, err := decodeSearchCursor(in.Cursor, requestFingerprint(n))
+	if err != nil {
+		return normalizedSearch{}, nil, err
+	}
+	n.cursors = cursors
+	return n, resolved, nil
 }
 
 func (s *Service) resolveSources(requested []domain.Provider) ([]domain.Provider, error) {
@@ -201,172 +188,26 @@ func (s *Service) resolveSources(requested []domain.Provider) ([]domain.Provider
 }
 
 func (s *Service) buildSearchJobs(in normalizedSearch, resolved []resolvedVenue) ([]searchJob, error) {
-	strictVenue := len(resolved) > 0
-	allISSNs := collectISSNs(resolved)
-
-	jobs := make([]searchJob, 0, 16)
+	jobs := make([]searchJob, 0, len(in.Sources))
 	for _, p := range in.Sources {
 		searcher, ok := s.searchers[p]
 		if !ok {
 			continue
 		}
-		switch p {
-		case domain.ProviderCrossref, domain.ProviderOpenAlex:
-			key := string(p)
+		for _, scope := range venueSearchScopes(p, resolved) {
 			jobs = append(jobs, searchJob{
-				Key:      key,
+				Key:      scope.key,
 				Provider: p,
 				Searcher: searcher,
 				Request: provider.SearchRequest{
 					Query:          in.Query,
-					VenueISSNs:     append([]string(nil), allISSNs...),
+					VenueISSNs:     append([]string(nil), scope.issns...),
 					Authors:        append([]string(nil), in.Authors...),
 					FromYear:       in.FromYear,
 					ToYear:         in.ToYear,
 					OpenAccessOnly: in.OpenAccessOnly,
 					Limit:          in.Limit,
-					Cursor:         in.cursors[key],
-				},
-			})
-
-		case domain.ProviderIEEE, domain.ProviderOptica:
-			// Fan out one job per ISSN (adapters accept one journal identity).
-			if !strictVenue {
-				// Without venue filter still run once with empty ISSN list.
-				key := string(p)
-				jobs = append(jobs, searchJob{
-					Key:      key,
-					Provider: p,
-					Searcher: searcher,
-					Request: provider.SearchRequest{
-						Query:          in.Query,
-						Authors:        append([]string(nil), in.Authors...),
-						FromYear:       in.FromYear,
-						ToYear:         in.ToYear,
-						OpenAccessOnly: in.OpenAccessOnly,
-						Limit:          in.Limit,
-						Cursor:         in.cursors[key],
-					},
-				})
-				continue
-			}
-			platform := platformForProvider(p)
-			for _, rv := range resolved {
-				if !venueHasPlatform(rv.Venue, platform) {
-					continue
-				}
-				for _, issn := range rv.ISSNs {
-					key := string(p) + ":" + rv.Venue.ID + ":" + issn
-					jobs = append(jobs, searchJob{
-						Key:      key,
-						Provider: p,
-						Searcher: searcher,
-						Request: provider.SearchRequest{
-							Query:          in.Query,
-							VenueISSNs:     []string{issn},
-							Authors:        append([]string(nil), in.Authors...),
-							FromYear:       in.FromYear,
-							ToYear:         in.ToYear,
-							OpenAccessOnly: in.OpenAccessOnly,
-							Limit:          in.Limit,
-							Cursor:         in.cursors[key],
-						},
-					})
-				}
-			}
-
-		case domain.ProviderCambridge, domain.ProviderHPLPB, domain.ProviderSciEngine, domain.ProviderOpticsJournal:
-			platform := platformForProvider(p)
-			if !strictVenue {
-				key := string(p)
-				jobs = append(jobs, searchJob{
-					Key:      key,
-					Provider: p,
-					Searcher: searcher,
-					Request: provider.SearchRequest{
-						Query:          in.Query,
-						Authors:        append([]string(nil), in.Authors...),
-						FromYear:       in.FromYear,
-						ToYear:         in.ToYear,
-						OpenAccessOnly: in.OpenAccessOnly,
-						Limit:          in.Limit,
-						Cursor:         in.cursors[key],
-					},
-				})
-				continue
-			}
-			// Only selected venues whose platform matches.
-			matched := false
-			for _, rv := range resolved {
-				if venueHasPlatform(rv.Venue, platform) {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				continue
-			}
-			// One job for the platform searcher with matching venue ISSNs.
-			issns := make([]string, 0)
-			for _, rv := range resolved {
-				if venueHasPlatform(rv.Venue, platform) {
-					issns = append(issns, rv.ISSNs...)
-				}
-			}
-			key := string(p)
-			jobs = append(jobs, searchJob{
-				Key:      key,
-				Provider: p,
-				Searcher: searcher,
-				Request: provider.SearchRequest{
-					Query:          in.Query,
-					VenueISSNs:     uniqueStrings(issns),
-					Authors:        append([]string(nil), in.Authors...),
-					FromYear:       in.FromYear,
-					ToYear:         in.ToYear,
-					OpenAccessOnly: in.OpenAccessOnly,
-					Limit:          in.Limit,
-					Cursor:         in.cursors[key],
-				},
-			})
-
-		case domain.ProviderArXiv:
-			// arXiv only when no strict venue filter.
-			if strictVenue {
-				continue
-			}
-			key := string(p)
-			jobs = append(jobs, searchJob{
-				Key:      key,
-				Provider: p,
-				Searcher: searcher,
-				Request: provider.SearchRequest{
-					Query:          in.Query,
-					Authors:        append([]string(nil), in.Authors...),
-					FromYear:       in.FromYear,
-					ToYear:         in.ToYear,
-					OpenAccessOnly: in.OpenAccessOnly,
-					Limit:          in.Limit,
-					Cursor:         in.cursors[key],
-				},
-			})
-
-		default:
-			// Generic searcher path: single job with all ISSNs.
-			key := string(p)
-			jobs = append(jobs, searchJob{
-				Key:      key,
-				Provider: p,
-				Searcher: searcher,
-				Request: provider.SearchRequest{
-					Query:          in.Query,
-					VenueISSNs:     append([]string(nil), allISSNs...),
-					Authors:        append([]string(nil), in.Authors...),
-					FromYear:       in.FromYear,
-					ToYear:         in.ToYear,
-					OpenAccessOnly: in.OpenAccessOnly,
-					Limit:          in.Limit,
-					Cursor:         in.cursors[key],
+					Cursor:         jobInputCursor(in.cursors, scope.key),
 				},
 			})
 		}
@@ -381,7 +222,17 @@ func (s *Service) runSearchJobs(ctx context.Context, jobs []searchJob) []searchJ
 		wg.Add(1)
 		go func(i int, job searchJob) {
 			defer wg.Done()
-			page, err := job.Searcher.Search(ctx, job.Request)
+			var page provider.SearchPage
+			var err error
+			run := func(ctx context.Context) error {
+				page, err = job.Searcher.Search(ctx, job.Request)
+				return err
+			}
+			if s.executor != nil {
+				_ = s.executor.Run(ctx, job.Provider, run)
+			} else {
+				_ = run(ctx)
+			}
 			out[i] = searchJobResult{
 				Key:      job.Key,
 				Provider: job.Provider,
@@ -397,19 +248,21 @@ func (s *Service) runSearchJobs(ctx context.Context, jobs []searchJob) []searchJ
 func (s *Service) mergeSearchResults(in normalizedSearch, jobs []searchJob, results []searchJobResult) SearchOutput {
 	works := make([]domain.Work, 0)
 	failures := make([]ProviderFailure, 0)
-	next := make(map[string]string)
+	next := make(map[string]jobCursor)
 
 	// Preserve job order for relevance.
 	for _, res := range results {
+		prev := in.cursors[res.Key]
 		if res.Err != nil {
 			failures = append(failures, providerFailure(res.Provider, "search", res.Err, "provider search failed"))
+			next[res.Key] = jobCursor{Last: jobInputCursor(in.cursors, res.Key), Failed: true, Next: prev.Next}
 			continue
 		}
 		if len(res.Page.Works) > 0 {
 			works = append(works, res.Page.Works...)
 		}
 		if c := strings.TrimSpace(res.Page.NextCursor); c != "" {
-			next[res.Key] = c
+			next[res.Key] = jobCursor{Next: c, Last: jobInputCursor(in.cursors, res.Key)}
 		}
 	}
 
@@ -430,7 +283,7 @@ func (s *Service) mergeSearchResults(in normalizedSearch, jobs []searchJob, resu
 	return SearchOutput{
 		Works:      merged,
 		Failures:   failures,
-		NextCursor: encodeCursorMap(next),
+		NextCursor: encodeSearchCursor(requestFingerprint(in), next),
 	}
 }
 
@@ -491,63 +344,7 @@ func searchCacheKey(in normalizedSearch) string {
 		raw = []byte("{}")
 	}
 	sum := sha256.Sum256(raw)
-	return "search:" + hex.EncodeToString(sum[:])
-}
-
-func decodeCursorMap(raw string) (map[string]string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return map[string]string{}, nil
-	}
-	data, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return nil, apperr.New(apperr.CodeInvalidArgument, "malformed cursor")
-	}
-	var m map[string]string
-	if err := json.Unmarshal(data, &m); err != nil {
-		return nil, apperr.New(apperr.CodeInvalidArgument, "malformed cursor")
-	}
-	if m == nil {
-		m = map[string]string{}
-	}
-	// Drop empty values.
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		k = strings.TrimSpace(k)
-		v = strings.TrimSpace(v)
-		if k == "" || v == "" {
-			continue
-		}
-		out[k] = v
-	}
-	return out, nil
-}
-
-func encodeCursorMap(m map[string]string) string {
-	if len(m) == 0 {
-		return ""
-	}
-	// Deterministic key order for stable opaque cursors.
-	keys := make([]string, 0, len(m))
-	for k, v := range m {
-		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
-			continue
-		}
-		keys = append(keys, k)
-	}
-	if len(keys) == 0 {
-		return ""
-	}
-	sort.Strings(keys)
-	ordered := make(map[string]string, len(keys))
-	for _, k := range keys {
-		ordered[k] = m[k]
-	}
-	raw, err := json.Marshal(ordered)
-	if err != nil {
-		return ""
-	}
-	return base64.RawURLEncoding.EncodeToString(raw)
+	return "search:" + searchCursorVersion + ":" + hex.EncodeToString(sum[:])
 }
 
 func compactStrings(in []string) []string {

@@ -33,8 +33,8 @@ func TestLoadTargetVenues(t *testing.T) {
 	}
 
 	list := reg.List()
-	if len(list) != 15 {
-		t.Fatalf("expected 15 venues, got %d", len(list))
+	if len(list) != 25 {
+		t.Fatalf("expected 25 venues, got %d", len(list))
 	}
 	for i := 1; i < len(list); i++ {
 		if list[i-1].ID >= list[i].ID {
@@ -154,6 +154,26 @@ func TestResolveAllISSNsAndAliases(t *testing.T) {
 		{"红外与激光工程", "infrared-and-laser-engineering"},
 		{"Infrared and Laser Engineering", "infrared-and-laser-engineering"},
 		{"IRLA", "infrared-and-laser-engineering"},
+
+		// Engineering optics, additional Optica journals, and laser journals.
+		{"Optical Engineering", "optical-engineering"},
+		{"Opt. Eng.", "optical-engineering"},
+		{"光学工程", "optical-engineering"},
+		{"15602303", "optical-engineering"},
+		{"Optica", "optica"},
+		{"JOSA A", "josa-a"},
+		{"0740-3232", "josa-a"},
+		{"JOSA B", "josa-b"},
+		{"1520-8540", "josa-b"},
+		{"COL", "chinese-optics-letters"},
+		{"中国光学快报", "chinese-optics-letters"},
+		{"Optics and Laser Technology", "optics-and-laser-technology"},
+		{"Optics & Lasers in Engineering", "optics-and-lasers-in-engineering"},
+		{"Opt. Commun.", "optics-communications"},
+		{"光学 精密工程", "optics-and-precision-engineering"},
+		{"Optics and Precision Engineering", "optics-and-precision-engineering"},
+		{"应用光学", "journal-of-applied-optics"},
+		{"Journal of Applied Optics", "journal-of-applied-optics"},
 	}
 
 	for _, tc := range cases {
@@ -388,7 +408,7 @@ func TestAllConfiguredISSNsResolve(t *testing.T) {
 		}
 	}
 	if total < 20 {
-		t.Fatalf("expected many ISSNs across 15 venues, got %d", total)
+		t.Fatalf("expected multiple ISSN variants across configured venues, got %d", total)
 	}
 }
 

@@ -31,7 +31,7 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 		if err != nil {
 			return domain.Work{}, mapDetailError(err, "openalex detail failed")
 		}
-		s.registerCandidates(work.ID, work.FullTextCandidates)
+		s.registerWorkCandidates(work)
 		return cloneWork(work), nil
 	case "ieee":
 		if s.ieee == nil {
@@ -41,7 +41,7 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 		if err != nil {
 			return domain.Work{}, mapDetailError(err, "ieee detail failed")
 		}
-		s.registerCandidates(work.ID, work.FullTextCandidates)
+		s.registerWorkCandidates(work)
 		return cloneWork(work), nil
 	case "arxiv":
 		if s.arXiv == nil {
@@ -51,7 +51,7 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 		if err != nil {
 			return domain.Work{}, mapDetailError(err, "arxiv detail failed")
 		}
-		s.registerCandidates(work.ID, work.FullTextCandidates)
+		s.registerWorkCandidates(work)
 		return cloneWork(work), nil
 	default:
 		return domain.Work{}, apperr.New(apperr.CodeInvalidArgument, "unsupported identifier")
@@ -113,7 +113,7 @@ func (s *Service) getByDOI(ctx context.Context, doi string) (domain.Work, error)
 		return domain.Work{}, apperr.New(apperr.CodeNotFound, "paper not found")
 	}
 	work := cloneWork(merged[0])
-	s.registerCandidates(work.ID, work.FullTextCandidates)
+	s.registerWorkCandidates(work)
 	return work, nil
 }
 

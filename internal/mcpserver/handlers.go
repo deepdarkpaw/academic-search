@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"strings"
+	"time"
 
 	"academic-search/internal/app"
 	"academic-search/internal/apperr"
@@ -18,6 +19,7 @@ const (
 	msgDownloadFailed   = "download failed"
 	msgListVenuesFailed = "list venues failed"
 	msgStatusFailed     = "service status failed"
+	msgResearchFailed   = "research failed"
 )
 
 func toolSuccess[T any](data T) (ToolResult[T], error) {
@@ -133,6 +135,61 @@ func (h *handlers) downloadPDF(ctx context.Context, _ mcp.CallToolRequest, in Do
 		return toolFromErr[domain.DownloadRecord](err, msgDownloadFailed)
 	}
 	return toolSuccess(rec)
+}
+
+func (h *handlers) researchStart(ctx context.Context, _ mcp.CallToolRequest, in ResearchStartInput) (ToolResult[app.ResearchStepOutput], error) {
+	out, err := h.service.StartResearch(ctx, app.ResearchStartInput{
+		Query:          in.Query,
+		QueryVariants:  in.QueryVariants,
+		Venues:         in.Venues,
+		Authors:        in.Authors,
+		FromYear:       in.FromYear,
+		ToYear:         in.ToYear,
+		OpenAccessOnly: in.OpenAccessOnly,
+		Sources:        in.Sources,
+		Sort:           in.Sort,
+		IdempotencyKey: in.IdempotencyKey,
+		MaxRequests:    in.MaxRequests,
+		TimeBudget:     time.Duration(in.TimeBudgetMS) * time.Millisecond,
+		MaxRecords:     in.MaxRecords,
+	})
+	if err != nil {
+		return toolFromErr[app.ResearchStepOutput](err, msgResearchFailed)
+	}
+	return toolSuccess(out)
+}
+
+func (h *handlers) researchContinue(ctx context.Context, _ mcp.CallToolRequest, in ResearchContinueInput) (ToolResult[app.ResearchStepOutput], error) {
+	out, err := h.service.ContinueResearch(ctx, app.ResearchContinueInput{
+		RunID:       in.RunID,
+		StepID:      in.StepID,
+		MaxRequests: in.MaxRequests,
+		TimeBudget:  time.Duration(in.TimeBudgetMS) * time.Millisecond,
+	})
+	if err != nil {
+		return toolFromErr[app.ResearchStepOutput](err, msgResearchFailed)
+	}
+	return toolSuccess(out)
+}
+
+func (h *handlers) researchStatus(ctx context.Context, _ mcp.CallToolRequest, in ResearchStatusInput) (ToolResult[app.ResearchStatusOutput], error) {
+	out, err := h.service.ResearchStatus(ctx, in.RunID)
+	if err != nil {
+		return toolFromErr[app.ResearchStatusOutput](err, msgResearchFailed)
+	}
+	return toolSuccess(out)
+}
+
+func (h *handlers) researchResults(ctx context.Context, _ mcp.CallToolRequest, in ResearchResultsInput) (ToolResult[ResearchResultsOutput], error) {
+	out, err := h.service.ResearchResults(ctx, in.RunID, in.Sort, in.Offset, in.Limit)
+	if err != nil {
+		return toolFromErr[ResearchResultsOutput](err, msgResearchFailed)
+	}
+	works := make([]Paper, 0, len(out.Works))
+	for _, w := range out.Works {
+		works = append(works, PaperFromWork(w))
+	}
+	return toolSuccess(ResearchResultsOutput{Works: works, Total: out.Total, NextOffset: out.NextOffset})
 }
 
 func (h *handlers) serviceStatus(_ context.Context, _ mcp.CallToolRequest, _ ServiceStatusInput) (ToolResult[ServiceStatusOutput], error) {

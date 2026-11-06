@@ -199,8 +199,8 @@ func TestListToolsAnnotationsAndSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if listed == nil || len(listed.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(listed.Tools))
+	if listed == nil || len(listed.Tools) != 10 {
+		t.Fatalf("expected 10 tools, got %d", len(listed.Tools))
 	}
 
 	wantNames := []string{
@@ -208,6 +208,10 @@ func TestListToolsAnnotationsAndSchemas(t *testing.T) {
 		"find_fulltext",
 		"get_paper",
 		"list_venues",
+		"research_continue",
+		"research_results",
+		"research_start",
+		"research_status",
 		"search_papers",
 		"service_status",
 	}
@@ -234,8 +238,12 @@ func TestListToolsAnnotationsAndSchemas(t *testing.T) {
 		"get_paper":      {title: "Get Paper", readOnly: true, destructive: false, idempotent: true, openWorld: true},
 		"list_venues":    {title: "List Venues", readOnly: true, destructive: false, idempotent: true, openWorld: false},
 		"find_fulltext":  {title: "Find Full Text", readOnly: true, destructive: false, idempotent: true, openWorld: true},
-		"download_pdf":   {title: "Download PDF", readOnly: false, destructive: false, idempotent: true, openWorld: true},
-		"service_status": {title: "Service Status", readOnly: true, destructive: false, idempotent: true, openWorld: false},
+		"download_pdf":      {title: "Download PDF", readOnly: false, destructive: false, idempotent: true, openWorld: true},
+		"service_status":    {title: "Service Status", readOnly: true, destructive: false, idempotent: true, openWorld: false},
+		"research_start":    {title: "Start Research", readOnly: false, destructive: false, idempotent: true, openWorld: true},
+		"research_continue": {title: "Continue Research", readOnly: false, destructive: false, idempotent: true, openWorld: true},
+		"research_status":   {title: "Research Status", readOnly: true, destructive: false, idempotent: true, openWorld: false},
+		"research_results":  {title: "Research Results", readOnly: true, destructive: false, idempotent: true, openWorld: false},
 	}
 
 	for name, want := range wants {

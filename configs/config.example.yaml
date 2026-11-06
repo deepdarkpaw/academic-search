@@ -18,6 +18,14 @@ download:
   concurrency: 3
   max_bytes: 2147483648
 
+research:
+  max_concurrency: 6
+  max_requests_per_step: 32
+  step_timeout: 60s
+  max_records_per_run: 100000
+  max_query_variants: 12
+  retention: 720h
+
 providers:
   # Official metadata APIs
   crossref:
@@ -89,3 +97,27 @@ providers:
     base_url: https://www.sciengine.com
     timeout: 30s
     requests_per_second: 0.5
+  wos:
+    enabled: false
+    base_url: https://api.clarivate.com
+    timeout: 30s
+    requests_per_second: 2
+    credential_ref: wos_api_key
+    api_variant: starter
+    database: WOS
+  springer:
+    enabled: false
+    base_url: https://api.springernature.com
+    timeout: 30s
+    requests_per_second: 1
+    credential_ref: springer_api_key
+    account_plan: basic
+  sciencedirect:
+    enabled: false
+    base_url: https://api.elsevier.com
+    timeout: 30s
+    requests_per_second: 2
+    # Your own Elsevier Developer Portal key; stored in the OS keyring.
+    credential_ref: sciencedirect_api_key
+    # Optional; only if Elsevier/library provides an institution token.
+    institution_token_ref: sciencedirect_insttoken

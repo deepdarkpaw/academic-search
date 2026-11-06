@@ -61,6 +61,11 @@ func New(baseURL string, client *http.Client, userAgent string) (*Client, error)
 
 // NewRequest builds a request relative to the configured base URL.
 func (c *Client) NewRequest(ctx context.Context, method, path string, query url.Values) (*http.Request, error) {
+	return c.NewRequestWithHeaders(ctx, method, path, query, nil)
+}
+
+// NewRequestWithHeaders builds a request and applies extra headers after defaults.
+func (c *Client) NewRequestWithHeaders(ctx context.Context, method, path string, query url.Values, headers http.Header) (*http.Request, error) {
 	relative, err := url.Parse(path)
 	if err != nil {
 		return nil, fmt.Errorf("parse provider path: %w", err)
@@ -75,6 +80,11 @@ func (c *Client) NewRequest(ctx context.Context, method, path string, query url.
 		request.Header.Set("User-Agent", c.userAgent)
 	}
 	request.Header.Set("Accept", "application/json")
+	for key, values := range headers {
+		for _, value := range values {
+			request.Header.Add(key, value)
+		}
+	}
 	return request, nil
 }
 

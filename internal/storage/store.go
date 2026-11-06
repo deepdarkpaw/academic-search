@@ -86,7 +86,7 @@ func Open(path string, maxCacheBytes int64) (*Store, error) {
 		}
 	}
 
-	if err := db.AutoMigrate(&cacheItem{}, &downloadItem{}); err != nil {
+	if err := db.AutoMigrate(&cacheItem{}, &downloadItem{}, &researchRunItem{}, &researchJobItem{}, &researchRecordItem{}, &researchWorkItem{}, &researchStepItem{}); err != nil {
 		_ = sqlDB.Close()
 		return nil, apperr.Wrap(apperr.CodeStorage, "migrate storage schema", err)
 	}

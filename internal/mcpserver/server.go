@@ -17,7 +17,7 @@ type handlers struct {
 	service *app.Service
 }
 
-// New creates an MCP server with the six academic-search tools registered.
+// New creates an MCP server with the academic-search tools registered.
 // name and version must be non-empty and service must be non-nil.
 func New(name, version string, service *app.Service) (*server.MCPServer, error) {
 	if strings.TrimSpace(name) == "" {
@@ -142,5 +142,73 @@ func registerTools(s *server.MCPServer, h *handlers) {
 			}),
 		),
 		mcp.NewStructuredToolHandler(h.serviceStatus),
+	)
+
+	s.AddTool(
+		mcp.NewTool(
+			"research_start",
+			mcp.WithDescription("Start a durable multi-source research run and execute one bounded step"),
+			mcp.WithInputSchema[ResearchStartInput](),
+			mcp.WithOutputSchema[ToolResult[app.ResearchStepOutput]](),
+			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+				Title:           "Start Research",
+				ReadOnlyHint:    mcp.ToBoolPtr(false),
+				DestructiveHint: mcp.ToBoolPtr(false),
+				IdempotentHint:  mcp.ToBoolPtr(true),
+				OpenWorldHint:   mcp.ToBoolPtr(true),
+			}),
+		),
+		mcp.NewStructuredToolHandler(h.researchStart),
+	)
+
+	s.AddTool(
+		mcp.NewTool(
+			"research_continue",
+			mcp.WithDescription("Continue a durable research run by one bounded step"),
+			mcp.WithInputSchema[ResearchContinueInput](),
+			mcp.WithOutputSchema[ToolResult[app.ResearchStepOutput]](),
+			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+				Title:           "Continue Research",
+				ReadOnlyHint:    mcp.ToBoolPtr(false),
+				DestructiveHint: mcp.ToBoolPtr(false),
+				IdempotentHint:  mcp.ToBoolPtr(true),
+				OpenWorldHint:   mcp.ToBoolPtr(true),
+			}),
+		),
+		mcp.NewStructuredToolHandler(h.researchContinue),
+	)
+
+	s.AddTool(
+		mcp.NewTool(
+			"research_status",
+			mcp.WithDescription("Read coverage and state for a research run without spending quota"),
+			mcp.WithInputSchema[ResearchStatusInput](),
+			mcp.WithOutputSchema[ToolResult[app.ResearchStatusOutput]](),
+			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+				Title:           "Research Status",
+				ReadOnlyHint:    mcp.ToBoolPtr(true),
+				DestructiveHint: mcp.ToBoolPtr(false),
+				IdempotentHint:  mcp.ToBoolPtr(true),
+				OpenWorldHint:   mcp.ToBoolPtr(false),
+			}),
+		),
+		mcp.NewStructuredToolHandler(h.researchStatus),
+	)
+
+	s.AddTool(
+		mcp.NewTool(
+			"research_results",
+			mcp.WithDescription("Page unique works from a durable research run"),
+			mcp.WithInputSchema[ResearchResultsInput](),
+			mcp.WithOutputSchema[ToolResult[ResearchResultsOutput]](),
+			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+				Title:           "Research Results",
+				ReadOnlyHint:    mcp.ToBoolPtr(true),
+				DestructiveHint: mcp.ToBoolPtr(false),
+				IdempotentHint:  mcp.ToBoolPtr(true),
+				OpenWorldHint:   mcp.ToBoolPtr(false),
+			}),
+		),
+		mcp.NewStructuredToolHandler(h.researchResults),
 	)
 }

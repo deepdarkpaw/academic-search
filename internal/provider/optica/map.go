@@ -101,6 +101,14 @@ var issnToJournalCode = map[string]string{
 	"2155-3165": "applied-optics",
 	"0003-6935": "applied-optics",
 	"1539-4522": "applied-optics",
+	// Codes from /search_data.cfm?type=journal.
+	"2334-2536": "optica",
+	"1084-7529": "josaa",
+	"1520-8532": "josaa",
+	"0740-3232": "josaa",
+	"0740-3224": "josab",
+	"1520-8540": "josab",
+	"1671-7694": "chinese-optics-letters",
 }
 
 func journalCodeForISSN(issn string) (string, bool) {
@@ -252,6 +260,8 @@ func mapWork(data searchResultData, baseURL string, retrievedAt time.Time) domai
 	}
 
 	journalCode := journalCodeFromResult(data.Name, path)
+	work.VenueID = venueIDForJournalCode(journalCode)
+	addProvenance(work.Provenance, "venue_id", work.VenueID, source)
 	if bool(data.HasPDF) && imgURI != "" && journalCode != "" {
 		if cand, ok := mapPDFCandidate(baseURL, journalCode, imgURI, landing, rights); ok {
 			work.FullTextCandidates = []domain.FullTextCandidate{cand}
@@ -320,6 +330,9 @@ func mapAuthors(raw string) []domain.Author {
 func journalCodeFromResult(name, path string) string {
 	// Prefer short path prefixes used on opg.optica.org (e.g. /ol/abstract.cfm).
 	p := strings.ToLower(strings.TrimSpace(path))
+	if parsed, err := url.Parse(p); err == nil {
+		p = parsed.Path
+	}
 	if strings.HasPrefix(p, "/") {
 		seg := strings.TrimPrefix(p, "/")
 		if i := strings.IndexByte(seg, '/'); i >= 0 {
@@ -334,11 +347,23 @@ func journalCodeFromResult(name, path string) string {
 			return "photonics-research"
 		case "ao", "applied-optics":
 			return "applied-optics"
+		case "josaa", "josab", "optica":
+			return seg
+		case "col", "chinese-optics-letters":
+			return "chinese-optics-letters"
 		}
 	}
 
 	n := strings.ToLower(collapseWS(name))
 	switch {
+	case strings.Contains(n, "chinese optics letters"):
+		return "chinese-optics-letters"
+	case strings.Contains(n, "journal of the optical society of america a"), n == "josa a", n == "josaa":
+		return "josaa"
+	case strings.Contains(n, "journal of the optical society of america b"), n == "josa b", n == "josab":
+		return "josab"
+	case n == "optica":
+		return "optica"
 	case strings.Contains(n, "optics letters"):
 		return "optics-letters"
 	case strings.Contains(n, "optics express"):
@@ -349,6 +374,17 @@ func journalCodeFromResult(name, path string) string {
 		return "applied-optics"
 	default:
 		return ""
+	}
+}
+
+func venueIDForJournalCode(code string) string {
+	switch code {
+	case "josaa":
+		return "josa-a"
+	case "josab":
+		return "josa-b"
+	default:
+		return code
 	}
 }
 

@@ -281,11 +281,11 @@ func resolveJournalCode(rawISSNs []string) (string, error) {
 	for _, raw := range rawISSNs {
 		issn, ok := venue.NormalizeISSN(raw)
 		if !ok {
-			continue
+			return "", apperr.New(apperr.CodeInvalidArgument, "invalid Optica journal ISSN")
 		}
 		code, ok := journalCodeForISSN(issn)
 		if !ok {
-			continue
+			return "", apperr.New(apperr.CodeInvalidArgument, "unsupported Optica journal ISSN")
 		}
 		if _, exists := seen[code]; exists {
 			continue

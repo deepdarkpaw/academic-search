@@ -11,8 +11,10 @@ import (
 
 	"academic-search/internal/access"
 	"academic-search/internal/apperr"
+	"academic-search/internal/config"
 	"academic-search/internal/domain"
 	"academic-search/internal/provider"
+	"academic-search/internal/storage"
 	"academic-search/internal/venue"
 )
 
@@ -106,6 +108,20 @@ type Downloader interface {
 	Download(context.Context, string, domain.FullTextCandidate, string, access.Credentials) (domain.DownloadRecord, error)
 }
 
+// ResearchStore persists durable research runs.
+type ResearchStore interface {
+	PutResearchRun(context.Context, storage.ResearchRun) error
+	GetResearchRun(context.Context, string) (storage.ResearchRun, bool, error)
+	GetResearchRunByIdempotency(context.Context, string) (storage.ResearchRun, bool, error)
+	ListResearchJobs(context.Context, string) ([]storage.ResearchJob, error)
+	ReplaceResearchJobs(context.Context, string, []storage.ResearchJob) error
+	PutResearchJob(context.Context, storage.ResearchJob) error
+	PutResearchStep(context.Context, string, string, storage.ResearchStepResult) error
+	GetResearchStep(context.Context, string, string) (storage.ResearchStepResult, bool, error)
+	IngestResearchWorks(context.Context, string, string, domain.Provider, []domain.Work) (int, int, error)
+	ListResearchWorks(context.Context, string, string, int, int) ([]domain.Work, int, error)
+}
+
 // Options configures the application service.
 type Options struct {
 	Venues          *venue.Registry
@@ -120,6 +136,9 @@ type Options struct {
 	Downloader      Downloader
 	Credentials     access.Credentials
 	Statuses        []ProviderStatus
+	Executor        *provider.Executor
+	Research        ResearchStore
+	ResearchConfig  config.ResearchConfig
 }
 
 // Service orchestrates multi-provider scholarly use-cases.
@@ -137,6 +156,9 @@ type Service struct {
 	downloader      Downloader
 	credentials     access.Credentials
 	statuses        []ProviderStatus
+	executor        *provider.Executor
+	research        ResearchStore
+	researchCfg     config.ResearchConfig
 	candidateMu     sync.Mutex
 	candidates      map[string]candidateEntry
 	candidateTTL    time.Duration
@@ -173,6 +195,25 @@ func New(opts Options) (*Service, error) {
 	if ttl <= 0 {
 		ttl = defaultCacheTTL
 	}
+	researchCfg := opts.ResearchConfig
+	if researchCfg.MaxConcurrency < 1 {
+		researchCfg.MaxConcurrency = 6
+	}
+	if researchCfg.MaxRequestsPerStep < 1 {
+		researchCfg.MaxRequestsPerStep = 32
+	}
+	if researchCfg.StepTimeout <= 0 {
+		researchCfg.StepTimeout = time.Minute
+	}
+	if researchCfg.MaxRecordsPerRun < 1 {
+		researchCfg.MaxRecordsPerRun = 100000
+	}
+	if researchCfg.MaxQueryVariants < 1 {
+		researchCfg.MaxQueryVariants = 12
+	}
+	if researchCfg.Retention <= 0 {
+		researchCfg.Retention = 720 * time.Hour
+	}
 
 	resolvers := make([]provider.Detailer, 0, len(opts.DOIResolvers))
 	for _, r := range opts.DOIResolvers {
@@ -204,6 +245,9 @@ func New(opts Options) (*Service, error) {
 		downloader:      opts.Downloader,
 		credentials:     cloneCredentials(opts.Credentials),
 		statuses:        cloneStatuses(opts.Statuses),
+		executor:        opts.Executor,
+		research:        opts.Research,
+		researchCfg:     researchCfg,
 		candidates:      make(map[string]candidateEntry),
 		candidateTTL:    30 * time.Minute,
 		maxCandidates:   4096,

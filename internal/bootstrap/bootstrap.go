@@ -28,8 +28,11 @@ import (
 	"academic-search/internal/provider/ieee"
 	"academic-search/internal/provider/openalex"
 	"academic-search/internal/provider/optica"
+	"academic-search/internal/provider/sciencedirect"
 	"academic-search/internal/provider/sciengine"
+	"academic-search/internal/provider/springer"
 	"academic-search/internal/provider/unpaywall"
+	"academic-search/internal/provider/wos"
 	"academic-search/internal/secret"
 	"academic-search/internal/storage"
 	"academic-search/internal/venue"
@@ -100,6 +103,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Runtim
 		}
 		limiters[domain.Provider(name)] = rate.NewLimiter(rate.Limit(pcfg.RequestsPerSec), 1)
 	}
+	executor := provider.NewExecutor(cfg.Research.MaxConcurrency, limiters)
 
 	authorizer := access.NewHTTPAuthorizer(built.auth)
 	mgr, err := download.New(download.Config{
@@ -137,6 +141,9 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Runtim
 		Downloader:      mgr,
 		Credentials:     built.credentials,
 		Statuses:        built.statuses,
+		Executor:        executor,
+		Research:        store,
+		ResearchConfig:  cfg.Research,
 	})
 	if err != nil {
 		return fail(fmt.Errorf("create app service: %w", err))
@@ -185,11 +192,12 @@ type providerBundle struct {
 }
 
 type resolvedSecrets struct {
-	apiKey  string
-	token   string
-	cookie  string
-	missing []string
-	message string
+	apiKey    string
+	token     string
+	cookie    string
+	instToken string
+	missing   []string
+	message   string
 }
 
 func buildProviders(ctx context.Context, cfg config.Config, store secret.Store, userAgent string, logger *slog.Logger) (providerBundle, error) {
@@ -209,7 +217,10 @@ func buildProviders(ctx context.Context, cfg config.Config, store secret.Store, 
 		"opticsjournal",
 		"optica",
 		"sciengine",
+		"sciencedirect",
+		"springer",
 		"unpaywall",
+		"wos",
 	}
 	// Include any extra configured providers after known order.
 	seen := map[string]struct{}{}
@@ -251,7 +262,8 @@ func isKnownProvider(name string) bool {
 	case domain.ProviderCrossref, domain.ProviderOpenAlex, domain.ProviderUnpaywall,
 		domain.ProviderIEEE, domain.ProviderArXiv, domain.ProviderOptica,
 		domain.ProviderCambridge, domain.ProviderOpticsJournal, domain.ProviderHPLPB,
-		domain.ProviderSciEngine:
+		domain.ProviderSciEngine, domain.ProviderWOS, domain.ProviderSpringer,
+		domain.ProviderScienceDirect:
 		return true
 	default:
 		return false
@@ -290,13 +302,16 @@ func registerProvider(
 
 	// Populate credentials/auth material without logging values.
 	auth := access.ProviderAuth{
-		APIKey:         secrets.apiKey,
-		APIKeyQueryKey: apiKeyQueryKey(providerName),
-		Token:          secrets.token,
-		Cookie:         secrets.cookie,
-		APIKeyHost:     allowedHost(pcfg.BaseURL),
-		TokenHost:      allowedHost(pcfg.BaseURL),
-		CookieHost:     configuredCookieHost(pcfg),
+		APIKey:           secrets.apiKey,
+		APIKeyQueryKey:   apiKeyQueryKey(providerName),
+		APIKeyHeader:     apiKeyHeader(providerName),
+		Token:            secrets.token,
+		Cookie:           secrets.cookie,
+		InstitutionToken: secrets.instToken,
+		APIKeyHost:       allowedHost(pcfg.BaseURL),
+		TokenHost:        allowedHost(pcfg.BaseURL),
+		CookieHost:       configuredCookieHost(pcfg),
+		InstitutionHost:  allowedHost(pcfg.BaseURL),
 	}
 	out.auth[providerName] = auth
 	out.credentials[providerName] = credentialFlags(secrets)
@@ -404,6 +419,50 @@ func registerProvider(
 		out.searchers = append(out.searchers, client)
 		out.detailers = append(out.detailers, client)
 
+	case domain.ProviderWOS:
+		if secrets.apiKey == "" {
+			status.Enabled = false
+			status.MissingCredentials = uniqueStrings(append(status.MissingCredentials, "api_key"))
+			status.Message = "missing credentials"
+			return status, nil
+		}
+		client, err := wos.New(pcfg.BaseURL, httpClient, userAgent, secrets.apiKey, pcfg.Database)
+		if err != nil {
+			return disabledStatus(status, "constructor failed"), nil
+		}
+		out.searchers = append(out.searchers, client)
+		out.detailers = append(out.detailers, client)
+
+	case domain.ProviderSpringer:
+		if secrets.apiKey == "" {
+			status.Enabled = false
+			status.MissingCredentials = uniqueStrings(append(status.MissingCredentials, "api_key"))
+			status.Message = "missing credentials"
+			return status, nil
+		}
+		client, err := springer.New(pcfg.BaseURL, httpClient, userAgent, secrets.apiKey, pcfg.AccountPlan)
+		if err != nil {
+			return disabledStatus(status, "constructor failed"), nil
+		}
+		out.searchers = append(out.searchers, client)
+		out.detailers = append(out.detailers, client)
+		out.finders = append(out.finders, client)
+
+	case domain.ProviderScienceDirect:
+		if secrets.apiKey == "" {
+			status.Enabled = false
+			status.MissingCredentials = uniqueStrings(append(status.MissingCredentials, "api_key"))
+			status.Message = "missing credentials"
+			return status, nil
+		}
+		client, err := sciencedirect.New(pcfg.BaseURL, httpClient, userAgent, secrets.apiKey, secrets.instToken)
+		if err != nil {
+			return disabledStatus(status, "constructor failed"), nil
+		}
+		out.searchers = append(out.searchers, client)
+		out.detailers = append(out.detailers, client)
+		out.finders = append(out.finders, client)
+
 	default:
 		status.Enabled = false
 		status.Message = "unknown provider"
@@ -431,12 +490,23 @@ func isExperimental(p domain.Provider) bool {
 
 func apiKeyQueryKey(p domain.Provider) string {
 	switch p {
-	case domain.ProviderOpenAlex:
+	case domain.ProviderOpenAlex, domain.ProviderSpringer:
 		return "api_key"
 	case domain.ProviderIEEE:
 		return "apikey"
 	default:
 		return "apikey"
+	}
+}
+
+func apiKeyHeader(p domain.Provider) string {
+	switch p {
+	case domain.ProviderWOS:
+		return "X-ApiKey"
+	case domain.ProviderScienceDirect:
+		return "X-ELS-APIKey"
+	default:
+		return ""
 	}
 }
 
@@ -487,6 +557,9 @@ func resolveSecrets(ctx context.Context, store secret.Store, pcfg config.Provide
 	if v, ok := load(pcfg.CookieRef, "cookie"); ok {
 		out.cookie = v
 	}
+	if v, ok := load(pcfg.InstitutionTokenRef, "institution_token"); ok {
+		out.instToken = v
+	}
 	if len(out.missing) > 0 {
 		out.message = "missing credentials"
 	}
@@ -508,6 +581,9 @@ func credentialFlags(s resolvedSecrets) map[domain.AuthRequirement]bool {
 	}
 	if strings.TrimSpace(s.cookie) != "" {
 		flags[domain.AuthCookie] = true
+	}
+	if strings.TrimSpace(s.instToken) != "" {
+		flags[domain.AuthInstitutionToken] = true
 	}
 	return flags
 }

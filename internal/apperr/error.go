@@ -21,6 +21,11 @@ const (
 	CodeProviderUnavailable         Code = "provider_unavailable"
 	CodeStorage                     Code = "storage_error"
 	CodeInternal                    Code = "internal_error"
+	CodeInvalidCursor               Code = "invalid_cursor"
+	CodeCursorResetRequired         Code = "cursor_reset_required"
+	CodeQuotaLimited                Code = "quota_limited"
+	CodeBudgetExhausted             Code = "budget_exhausted"
+	CodeCapped                      Code = "capped"
 )
 
 // Error carries a stable code while preserving the underlying cause.

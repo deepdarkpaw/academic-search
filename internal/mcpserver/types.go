@@ -102,6 +102,51 @@ type DownloadPDFInput struct {
 	Filename  string                   `json:"filename,omitempty"`
 }
 
+// ResearchStartInput is the MCP input schema for research_start.
+type ResearchStartInput struct {
+	Query          string            `json:"query"`
+	QueryVariants  []string          `json:"query_variants,omitempty"`
+	Venues         []string          `json:"venues,omitempty"`
+	Authors        []string          `json:"authors,omitempty"`
+	FromYear       int               `json:"from_year,omitempty"`
+	ToYear         int               `json:"to_year,omitempty"`
+	OpenAccessOnly bool              `json:"open_access_only,omitempty"`
+	Sources        []domain.Provider `json:"sources,omitempty"`
+	Sort           string            `json:"sort,omitempty"`
+	IdempotencyKey string            `json:"idempotency_key,omitempty"`
+	MaxRequests    int               `json:"max_requests,omitempty"`
+	TimeBudgetMS   int               `json:"time_budget_ms,omitempty"`
+	MaxRecords     int               `json:"max_records,omitempty"`
+}
+
+// ResearchContinueInput is the MCP input schema for research_continue.
+type ResearchContinueInput struct {
+	RunID        string `json:"run_id"`
+	StepID       string `json:"step_id,omitempty"`
+	MaxRequests  int    `json:"max_requests,omitempty"`
+	TimeBudgetMS int    `json:"time_budget_ms,omitempty"`
+}
+
+// ResearchStatusInput is the MCP input schema for research_status.
+type ResearchStatusInput struct {
+	RunID string `json:"run_id"`
+}
+
+// ResearchResultsInput is the MCP input schema for research_results.
+type ResearchResultsInput struct {
+	RunID  string `json:"run_id"`
+	Sort   string `json:"sort,omitempty"`
+	Offset int    `json:"offset,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+// ResearchResultsOutput is the compact research result page.
+type ResearchResultsOutput struct {
+	Works      []Paper `json:"works"`
+	Total      int     `json:"total"`
+	NextOffset int     `json:"next_offset,omitempty"`
+}
+
 // ServiceStatusInput is the MCP input schema for service_status.
 type ServiceStatusInput struct{}
 

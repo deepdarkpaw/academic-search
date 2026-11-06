@@ -13,20 +13,48 @@ Local Go MCP server for scholarly search, venue filtering, full-text discovery, 
 | Area | Behavior |
 |------|----------|
 | Search | Parallel provider search with DOI normalization and de-duplication |
+| Research | Durable multi-page runs with per-source coverage states |
 | Venues | Target-journal registry (ISSN / aliases) via `configs/venues.yaml` |
 | Full text | Ranked candidates with access class; no silent unauthorized sources |
 | Download | Resumable `.tmp` transfers, PDF validation, conflict handling, skip-if-valid |
 | Secrets | Config holds **refs only**; values live in the OS keyring |
 | Transport | stdout = JSON-RPC only; logs and diagnostics on stderr |
 
-### MCP tools (six)
+### MCP tools
 
-1. **`search_papers`** — query, venues, authors, year range, OA filter, sources, sort, limit, cursor  
+1. **`search_papers`** — one-page preview across configured providers  
 2. **`get_paper`** — resolve by exactly one of DOI / OpenAlex ID / IEEE ID / arXiv ID / internal ID  
 3. **`list_venues`** — configured target venues and metadata  
 4. **`find_fulltext`** — ranked full-text candidates for a minimal paper ref (`id`/`doi`) or a top-level DOI (does not download)  
-5. **`download_pdf`** — download using a **server-issued** candidate; blocks until complete or failure  
+5. **`download_pdf`** — download using a **server-issued** PDF candidate; blocks until complete or failure  
 6. **`service_status`** — provider enablement, missing credential **names**, non-secret diagnostics  
+7. **`research_start`** — create a durable research run and execute one bounded step  
+8. **`research_continue`** — advance that run without changing the query  
+9. **`research_status`** — read coverage without spending quota  
+10. **`research_results`** — page unique works saved for the run  
+
+Optional credentialed sources: IEEE, Web of Science Starter, Springer Nature Meta, ScienceDirect. Use the project skill `.pi/skills/academic-research` for survey workflows.
+
+### Optical journal search
+
+The registry contains **25 optics, optical-engineering, and laser journals**. The additional journals are Optical Engineering, Optica, JOSA A/B, Chinese Optics Letters, Optics & Laser Technology, Optics and Lasers in Engineering, Optics Communications, 光学精密工程, and 应用光学. Use canonical names, aliases, or print/electronic/historical ISSNs in `venues`:
+
+```json
+{
+  "query": "fiber laser",
+  "venues": ["JOSA B", "Optics & Laser Technology", "Optical Engineering"],
+  "sources": ["crossref", "openalex"],
+  "limit": 25
+}
+```
+
+- Crossref/OpenAlex search the selected journals by ISSN. Optical Engineering, 光学精密工程, and 应用光学 currently use these index APIs, not native SPIE/EOPE/YYGX search adapters.
+- When enabled, Optica searches each matching journal once across its ISSN variants; IEEE, ScienceDirect, and Springer use independent single-ISSN requests for their own journals. Web of Science uses independent ISSN requests across publishers. Selecting multiple journals no longer sends just the first ISSN to those adapters.
+- Durable searches persist each job's journal scope, including across process restarts, and support journal/year-only searches without a keyword.
+- `OE` retains its existing meaning, **Optics Express**; use `Optical Engineering` or `Opt. Eng.` for the SPIE journal. `Applied Optics` and `应用光学` are distinct journals.
+- Journal registration enables targeted search; it does not by itself add publisher full-text access.
+
+Search cursors now use v3 and research plans use research-v2. Start a fresh search/run after upgrading from the earlier journal routing.
 
 ### Public paper shape
 
@@ -83,8 +111,33 @@ go build -o academic-search-credential.exe ./cmd/academic-search-credential
 | ieee | `refresh_token_ref` | `ieee_refresh_token` | Optional refresh token |
 | ieee | `cookie_ref` | `ieee_subscription_cookie` | Optional licensed-session cookie |
 | ieee | `cookie_host` | `ieeexplore.ieee.org` | Host scope for cookie injection |
+| wos | `credential_ref` | `wos_api_key` | Web of Science Starter API key |
+| springer | `credential_ref` | `springer_api_key` | Springer Nature API key |
+| sciencedirect | `credential_ref` | `sciencedirect_api_key` | Elsevier API key; sent as `X-ELS-APIKey` |
+| sciencedirect | `institution_token_ref` | `sciencedirect_insttoken` | Optional Elsevier institution token for entitled content |
 
 Other providers in the example (crossref, arxiv, hplpb, cambridge, and default-off experimental adapters) typically need no keyring entries. Experimental providers (`optica`, `sciengine`, `opticsjournal`) stay off unless you knowingly enable them.
+
+### ScienceDirect API setup
+
+The Elsevier Developer Portal's interactive page is a test client; its example key is not a production credential. Put your own API key in the keyring, enable the provider, and keep `base_url: https://api.elsevier.com`:
+
+```yaml
+providers:
+  sciencedirect:
+    enabled: true
+    base_url: https://api.elsevier.com
+    credential_ref: sciencedirect_api_key
+    # Optional: needed only when Elsevier supplies an institution token.
+    institution_token_ref: sciencedirect_insttoken
+```
+
+```bash
+./academic-search-credential --config /absolute/path/to/config.yaml set sciencedirect_api_key
+./academic-search-credential --config /absolute/path/to/config.yaml status sciencedirect_api_key
+```
+
+The adapter sends the key as `X-ELS-APIKey` for ScienceDirect Search v2 and does not put it in the URL. An institution token is separate from the API key: metadata search works with the API key alone when Elsevier authorizes that application; entitled full-text retrieval may additionally require `X-ELS-Insttoken` and institution network/API authorization. A university web SSO or browser cookie is not used as an API key.
 
 Keyring **service name** is `server.name` from config (default `academic-search`). The ref string is the keyring account name.
 

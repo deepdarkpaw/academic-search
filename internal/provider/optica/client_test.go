@@ -168,6 +168,13 @@ func TestSearchJournalMappingAndMultiCodeReject(t *testing.T) {
 		{"2155-3165", "applied-optics"},
 		{"0003-6935", "applied-optics"},
 		{"1539-4522", "applied-optics"},
+		{"2334-2536", "optica"},
+		{"1084-7529", "josaa"},
+		{"1520-8532", "josaa"},
+		{"0740-3232", "josaa"},
+		{"0740-3224", "josab"},
+		{"1520-8540", "josab"},
+		{"1671-7694", "chinese-optics-letters"},
 	}
 
 	for _, tc := range cases {

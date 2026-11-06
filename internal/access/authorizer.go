@@ -11,14 +11,17 @@ import (
 
 // ProviderAuth contains in-memory credential material resolved from keyring references.
 type ProviderAuth struct {
-	APIKey         string
-	APIKeyQueryKey string
-	Token          string
-	Cookie         string
-	AllowedHost    string // backwards-compatible fallback for all auth kinds
-	APIKeyHost     string
-	TokenHost      string
-	CookieHost     string
+	APIKey            string
+	APIKeyQueryKey    string
+	APIKeyHeader      string
+	Token             string
+	Cookie            string
+	InstitutionToken  string
+	AllowedHost       string // backwards-compatible fallback for all auth kinds
+	APIKeyHost        string
+	TokenHost         string
+	CookieHost        string
+	InstitutionHost   string
 }
 
 // HTTPAuthorizer applies provider credentials without exposing them in URLs stored by the app.
@@ -40,9 +43,6 @@ func (a *HTTPAuthorizer) Apply(ctx context.Context, candidate domain.FullTextCan
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if candidate.Auth == domain.AuthNone {
-		return nil
-	}
 	if a == nil || request == nil || request.URL == nil {
 		return apperr.New(apperr.CodeAuthRequired, "download credentials are unavailable")
 	}
@@ -50,14 +50,28 @@ func (a *HTTPAuthorizer) Apply(ctx context.Context, candidate domain.FullTextCan
 	if !ok {
 		return apperr.New(apperr.CodeAuthRequired, "download credentials are unavailable")
 	}
+	for _, req := range candidate.EffectiveAuth() {
+		if err := applyOneAuth(request, auth, req); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-	switch candidate.Auth {
+func applyOneAuth(request *http.Request, auth ProviderAuth, req domain.AuthRequirement) error {
+	switch req {
+	case domain.AuthNone:
+		return nil
 	case domain.AuthAPIKey:
 		if auth.APIKey == "" {
 			return apperr.New(apperr.CodeAuthRequired, "API key is unavailable")
 		}
 		if !requestHostMatches(request, firstNonEmptyHost(auth.APIKeyHost, auth.AllowedHost)) {
 			return apperr.New(apperr.CodePolicyDenied, "API key host is not allowed")
+		}
+		if header := strings.TrimSpace(auth.APIKeyHeader); header != "" {
+			request.Header.Set(header, auth.APIKey)
+			return nil
 		}
 		key := strings.TrimSpace(auth.APIKeyQueryKey)
 		if key == "" {
@@ -81,6 +95,15 @@ func (a *HTTPAuthorizer) Apply(ctx context.Context, candidate domain.FullTextCan
 			return apperr.New(apperr.CodeAuthRequired, "cookie is unavailable")
 		}
 		return ApplyCookieHeader(request, auth.Cookie, firstNonEmptyHost(auth.CookieHost, auth.AllowedHost))
+	case domain.AuthInstitutionToken:
+		if auth.InstitutionToken == "" {
+			return apperr.New(apperr.CodeAuthRequired, "institution token is unavailable")
+		}
+		if !requestHostMatches(request, firstNonEmptyHost(auth.InstitutionHost, auth.AllowedHost)) {
+			return apperr.New(apperr.CodePolicyDenied, "institution token host is not allowed")
+		}
+		request.Header.Set("X-ELS-Insttoken", auth.InstitutionToken)
+		return nil
 	default:
 		return apperr.New(apperr.CodeAuthRequired, "unsupported authentication requirement")
 	}

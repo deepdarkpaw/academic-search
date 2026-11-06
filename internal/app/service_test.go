@@ -17,6 +17,7 @@ import (
 	"academic-search/internal/apperr"
 	"academic-search/internal/domain"
 	"academic-search/internal/provider"
+	"academic-search/internal/storage"
 	"academic-search/internal/venue"
 )
 
@@ -300,12 +301,15 @@ func TestSearchRoutingFanoutAndPlatform(t *testing.T) {
 	if arx.calls.Load() != 0 {
 		t.Fatalf("arxiv should not run with venue filter, calls=%d", arx.calls.Load())
 	}
-	// IEEE/Optica fan out only ISSNs belonging to their own platforms.
+	// IEEE fans out ISSNs; Optica queries each journal once for all ISSN variants.
 	if ieee.calls.Load() != 1 {
 		t.Fatalf("ieee fanout calls=%d", ieee.calls.Load())
 	}
-	if optica.calls.Load() != 2 {
-		t.Fatalf("optica fanout calls=%d", optica.calls.Load())
+	if optica.calls.Load() != 1 {
+		t.Fatalf("optica journal calls=%d", optica.calls.Load())
+	}
+	if reqs := optica.requests(); len(reqs[0].VenueISSNs) != 2 {
+		t.Fatalf("optica journal ISSNs=%v", reqs[0].VenueISSNs)
 	}
 	if cambridge.calls.Load() != 1 {
 		t.Fatalf("cambridge calls=%d", cambridge.calls.Load())
@@ -358,17 +362,22 @@ func TestSearchCursorRoundtripAndMalformed(t *testing.T) {
 	if page1.NextCursor == "" {
 		t.Fatal("expected next cursor")
 	}
-	// Opaque roundtrip.
+	// Opaque cursor roundtrip.
 	raw, err := base64.RawURLEncoding.DecodeString(page1.NextCursor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var m map[string]string
-	if err := json.Unmarshal(raw, &m); err != nil {
+	var envelope struct {
+		Version string `json:"v"`
+		Jobs    map[string]struct {
+			Next string `json:"n"`
+		} `json:"j"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if m["crossref"] != "page2" {
-		t.Fatalf("cursor map = %#v", m)
+	if envelope.Version != searchCursorVersion || envelope.Jobs["crossref"].Next != "page2" {
+		t.Fatalf("cursor = %#v", envelope)
 	}
 	page2, err := svc.Search(context.Background(), SearchInput{Query: "q", Cursor: page1.NextCursor})
 	if err != nil {
@@ -876,21 +885,24 @@ func TestSearchSourceNotConfigured(t *testing.T) {
 }
 
 func TestEncodeDecodeCursorDeterministic(t *testing.T) {
-	a := encodeCursorMap(map[string]string{"b": "2", "a": "1"})
-	b := encodeCursorMap(map[string]string{"a": "1", "b": "2"})
-	if a == "" || a != b {
-		t.Fatalf("deterministic cursor a=%q b=%q", a, b)
+	a := encodeSearchCursor("h", map[string]jobCursor{"b": {Next: "2"}, "a": {Next: "1"}})
+	b := encodeSearchCursor("h", map[string]jobCursor{"a": {Next: "1"}, "b": {Next: "2"}})
+	if a == "" {
+		t.Fatal("empty cursor")
 	}
-	m, err := decodeCursorMap(a)
+	ma, err := decodeSearchCursor(a, "h")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m["a"] != "1" || m["b"] != "2" {
-		t.Fatalf("%#v", m)
+	mb, err := decodeSearchCursor(b, "h")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Empty map encodes empty.
-	if encodeCursorMap(map[string]string{"x": ""}) != "" {
-		t.Fatal("empty values should omit")
+	if ma["a"].Next != "1" || mb["b"].Next != "2" {
+		t.Fatalf("%#v %#v", ma, mb)
+	}
+	if _, err := decodeSearchCursor(a, "other"); err == nil {
+		t.Fatal("expected hash mismatch")
 	}
 }
 
@@ -931,5 +943,61 @@ func TestStatusSortStable(t *testing.T) {
 	}
 	if !sort.StringsAreSorted(keys) {
 		t.Fatalf("unsorted %#v", keys)
+	}
+}
+
+func TestResearchRunDrainsPagesAndReportsCoverage(t *testing.T) {
+	calls := 0
+	searcher := &fakeSearcher{name: domain.ProviderCrossref, fn: func(_ context.Context, req provider.SearchRequest) (provider.SearchPage, error) {
+		calls++
+		switch req.Cursor {
+		case "":
+			return provider.SearchPage{
+				Works:      []domain.Work{{Title: "one", DOI: "10.1000/one"}, {Title: "dup", DOI: "10.1000/dup"}},
+				NextCursor: "2", Total: 3, Scanned: 2,
+			}, nil
+		case "2":
+			return provider.SearchPage{
+				Works: []domain.Work{{Title: "dup", DOI: "10.1000/dup"}, {Title: "three", DOI: "10.1000/three"}},
+				Total: 3, Scanned: 2,
+			}, nil
+		default:
+			return provider.SearchPage{}, fmt.Errorf("unexpected cursor %q", req.Cursor)
+		}
+	}}
+	store, err := storage.Open(t.TempDir()+"/research.db", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	opts := baseOpts(t, searcher)
+	opts.Research = store
+	svc, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := svc.StartResearch(context.Background(), ResearchStartInput{Query: "laser", MaxRequests: 1, IdempotencyKey: "k1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.UniqueWorks != 2 || !started.CanContinue {
+		t.Fatalf("start = %+v", started)
+	}
+	cont, err := svc.ContinueResearch(context.Background(), ResearchContinueInput{RunID: started.RunID, StepID: "s2", MaxRequests: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cont.State != researchStateExhausted || cont.UniqueWorks != 3 {
+		t.Fatalf("continue = %+v", cont)
+	}
+	results, err := svc.ResearchResults(context.Background(), started.RunID, "", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if results.Total != 3 {
+		t.Fatalf("results=%+v", results)
+	}
+	if calls != 2 {
+		t.Fatalf("calls=%d", calls)
 	}
 }

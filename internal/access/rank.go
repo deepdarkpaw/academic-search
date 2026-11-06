@@ -93,14 +93,19 @@ func versionRank(v domain.FullTextVersion) int {
 }
 
 func cloneCandidate(c domain.FullTextCandidate) domain.FullTextCandidate {
-	return domain.FullTextCandidate{
+	out := domain.FullTextCandidate{
 		Provider:       c.Provider,
 		URL:            c.URL,
 		LandingPageURL: c.LandingPageURL,
 		Version:        c.Version,
 		Rights:         c.Rights,
 		Auth:           c.Auth,
+		ArtifactKind:   c.ArtifactKind,
 		Confidence:     c.Confidence,
 		MIMEType:       c.MIMEType,
 	}
+	if len(c.RequiredAuth) > 0 {
+		out.RequiredAuth = append([]domain.AuthRequirement(nil), c.RequiredAuth...)
+	}
+	return out
 }

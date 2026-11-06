@@ -122,8 +122,8 @@ func TestBuildRuntimeListToolsAndClose(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if listed == nil || len(listed.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(listed.Tools))
+	if listed == nil || len(listed.Tools) != 10 {
+		t.Fatalf("expected 10 tools, got %d", len(listed.Tools))
 	}
 
 	// list_venues
