@@ -334,3 +334,192 @@ venues:
     platforms:
       - yygx
     target: true
+
+  # Cryogenics, low-temperature physics, refrigeration, and superconductivity.
+  - id: cryogenics
+    name: Cryogenics
+    aliases:
+      - Elsevier Cryogenics
+    issns:
+      - 0011-2275
+      - 1879-2235
+    publisher: Elsevier
+    platforms:
+      - sciencedirect
+    group: cryogenics
+    homepage: https://www.sciencedirect.com/journal/cryogenics
+    target: true
+
+  - id: journal-of-low-temperature-physics
+    name: Journal of Low Temperature Physics
+    aliases:
+      - J. Low Temp. Phys.
+      - JLTP
+      - J Low Temp Phys
+    issns:
+      - 0022-2291
+      - 1573-7357
+    publisher: Springer Nature
+    platforms:
+      - springer
+    group: cryogenics
+    homepage: https://link.springer.com/journal/10909
+    target: true
+
+  - id: low-temperature-physics
+    name: Low Temperature Physics
+    aliases:
+      - AIP Low Temperature Physics
+      - Low Temp. Phys.
+    issns:
+      - 1063-777X
+      - 1090-6517
+    publisher: AIP Publishing
+    platforms:
+      - aip
+    group: cryogenics
+    homepage: https://pubs.aip.org/aip/ltp
+    target: true
+
+  - id: superconductor-science-and-technology
+    name: Superconductor Science and Technology
+    aliases:
+      - Superconductor Science & Technology
+      - Supercond. Sci. Technol.
+      - SUST
+    issns:
+      - 0953-2048
+      - 1361-6668
+    publisher: IOP Publishing
+    platforms:
+      - iopscience
+    group: cryogenics
+    homepage: https://iopscience.iop.org/journal/0953-2048
+    target: true
+
+  - id: ieee-transactions-on-applied-superconductivity
+    name: IEEE Transactions on Applied Superconductivity
+    aliases:
+      - IEEE Trans. Appl. Supercond.
+      - IEEE TAS
+      - T-ASC
+    issns:
+      - 1051-8223
+      - 1558-2515
+    publisher: IEEE
+    platforms:
+      - ieee-xplore
+    group: cryogenics
+    homepage: https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=77
+    target: true
+
+  - id: international-journal-of-refrigeration
+    name: International Journal of Refrigeration
+    aliases:
+      - Int. J. Refrig.
+      - IJR
+      - Revue Internationale du Froid
+    issns:
+      - 0140-7007
+      - 1879-2081
+    publisher: Elsevier / International Institute of Refrigeration
+    platforms:
+      - sciencedirect
+    group: cryogenics
+    homepage: https://www.sciencedirect.com/journal/international-journal-of-refrigeration
+    target: true
+
+  - id: cryogenics-cn
+    name: 低温工程
+    aliases:
+      - Diwen Gongcheng
+      - Cryogenics (China)
+      - 中国低温工程
+    issns:
+      - 1000-6516
+    publisher: Beijing Institute of Aerospace Testing Technology
+    platforms:
+      - wanfang
+    group: cryogenics
+    homepage: https://sns.wanfangdata.com.cn/perio/dwgc
+    coverage_note: &sparse_cn Crossref/OpenAlex coverage is sparse. No native search; check the journal page before concluding there are no results.
+    target: true
+
+  - id: low-temperature-physical-letters
+    name: 低温物理学报
+    aliases:
+      - Low Temperature Physical Letters
+      - Diwen Wuli Xuebao
+    issns:
+      - 1000-3258
+    publisher: University of Science and Technology of China
+    platforms:
+      - ustc-journals
+    group: cryogenics
+    homepage: https://dwwl.ustc.edu.cn/
+    coverage_note: *sparse_cn
+    target: true
+
+  - id: cryogenics-and-superconductivity-cn
+    name: 低温与超导
+    aliases:
+      - Cryogenics & Superconductivity
+      - Cryogenics and Superconductivity
+      - Diwen Yu Chaodao
+    issns:
+      - 1001-7100
+    publisher: China Electronics Technology Group Corporation 16th Research Institute
+    platforms:
+      - cnki
+    group: cryogenics
+    homepage: https://dwyc.cbpt.cnki.net/portal
+    coverage_note: *sparse_cn
+    target: true
+
+  - id: journal-of-refrigeration-cn
+    name: 制冷学报
+    aliases:
+      - Journal of Refrigeration
+      - Zhileng Xuebao
+    issns:
+      - 0253-4339
+      - 2097-650X
+    publisher: Chinese Association of Refrigeration
+    platforms:
+      - doaj
+    group: cryogenics
+    homepage: https://www.zhilengxuebao.com/
+    coverage_note: Many recent DOAJ records use English titles and abstracts. Try English keywords as well as Chinese.
+    target: true
+
+  - id: teion-kogaku
+    name: 低温工学
+    aliases:
+      - TEION KOGAKU
+      - TEION KOGAKU (Journal of Cryogenics and Superconductivity Society of Japan)
+      - Journal of Cryogenics and Superconductivity Society of Japan
+    issns:
+      - 0389-2441
+      - 1880-0408
+    publisher: Cryogenics and Superconductivity Society of Japan
+    platforms:
+      - jstage
+    group: cryogenics
+    homepage: https://www.jstage.jst.go.jp/browse/jcsj/-char/ja
+    target: true
+
+  - id: transactions-of-the-jsrae
+    name: 日本冷凍空調学会論文集
+    aliases:
+      - Transactions of the Japan Society of Refrigerating and Air Conditioning Engineers
+      - Trans. JSRAE
+      - 日本冷冻空调学会论文集
+    issns:
+      - 1344-4905
+      - 2185-789X
+    publisher: Japan Society of Refrigerating and Air Conditioning Engineers
+    platforms:
+      - jstage
+    group: cryogenics
+    homepage: https://www.jstage.jst.go.jp/browse/tjsrae/-char/ja
+    target: true

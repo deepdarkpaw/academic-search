@@ -24,8 +24,10 @@ import (
 	"academic-search/internal/provider/arxiv"
 	"academic-search/internal/provider/cambridge"
 	"academic-search/internal/provider/crossref"
+	"academic-search/internal/provider/doaj"
 	"academic-search/internal/provider/hplpb"
 	"academic-search/internal/provider/ieee"
+	"academic-search/internal/provider/jstage"
 	"academic-search/internal/provider/openalex"
 	"academic-search/internal/provider/optica"
 	"academic-search/internal/provider/sciencedirect"
@@ -136,6 +138,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Runtim
 		DOIResolvers:    built.detailers,
 		FullTextFinders: built.finders,
 		OpenAlex:        built.openAlex,
+		DOAJ:            built.doaj,
 		IEEE:            built.ieee,
 		ArXiv:           built.arXiv,
 		Cache:           store,
@@ -186,7 +189,8 @@ type providerBundle struct {
 	searchers   []provider.Searcher
 	detailers   []provider.Detailer
 	finders     []provider.FullTextFinder
-	openAlex    app.OpenAlexGetter
+	openAlex    app.WorkIDGetter
+	doaj        app.WorkIDGetter
 	ieee        app.IEEEGetter
 	arXiv       app.ArXivGetter
 	credentials access.Credentials
@@ -214,8 +218,10 @@ func buildProviders(ctx context.Context, cfg config.Config, store secret.Store, 
 		"arxiv",
 		"cambridge",
 		"crossref",
+		"doaj",
 		"hplpb",
 		"ieee",
+		"jstage",
 		"openalex",
 		"opticsjournal",
 		"optica",
@@ -266,7 +272,7 @@ func isKnownProvider(name string) bool {
 		domain.ProviderIEEE, domain.ProviderArXiv, domain.ProviderOptica,
 		domain.ProviderCambridge, domain.ProviderOpticsJournal, domain.ProviderHPLPB,
 		domain.ProviderSciEngine, domain.ProviderWOS, domain.ProviderSpringer,
-		domain.ProviderScienceDirect:
+		domain.ProviderScienceDirect, domain.ProviderDOAJ, domain.ProviderJStage:
 		return true
 	default:
 		return false
@@ -329,6 +335,23 @@ func registerProvider(
 	httpClient := &http.Client{Timeout: pcfg.Timeout}
 
 	switch providerName {
+	case domain.ProviderDOAJ:
+		client, err := doaj.New(pcfg.BaseURL, httpClient, userAgent)
+		if err != nil {
+			return disabledStatus(status, "constructor failed"), nil
+		}
+		out.searchers = append(out.searchers, client)
+		out.doaj = client
+		status.Message = "public OA index; select matching journals or request doaj explicitly"
+
+	case domain.ProviderJStage:
+		client, err := jstage.New(pcfg.BaseURL, httpClient, userAgent)
+		if err != nil {
+			return disabledStatus(status, "constructor failed"), nil
+		}
+		out.searchers = append(out.searchers, client)
+		status.Message = "J-STAGE WebAPI; select matching journals or request jstage explicitly; no OA-only filter"
+
 	case domain.ProviderCrossref:
 		client, err := crossref.New(pcfg.BaseURL, httpClient, userAgent, pcfg.Email)
 		if err != nil {

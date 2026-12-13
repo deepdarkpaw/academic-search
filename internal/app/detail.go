@@ -24,13 +24,22 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 	switch kind {
 	case "doi":
 		return s.getByDOI(ctx, value)
-	case "openalex":
-		if s.openAlex == nil {
-			return domain.Work{}, apperr.New(apperr.CodeProviderUnavailable, "openalex getter is not configured")
+	case "openalex", "doaj":
+		getter := s.openAlex
+		if kind == "doaj" {
+			getter = s.doaj
 		}
-		work, err := s.openAlex.GetByID(ctx, value)
+		if getter == nil {
+			return domain.Work{}, apperr.New(apperr.CodeProviderUnavailable, kind+" getter is not configured")
+		}
+		var work domain.Work
+		err := s.executor.Run(ctx, domain.Provider(kind), func(ctx context.Context) error {
+			var err error
+			work, err = getter.GetByID(ctx, value)
+			return err
+		})
 		if err != nil {
-			return domain.Work{}, mapDetailError(err, "openalex detail failed")
+			return domain.Work{}, mapDetailError(err, kind+" detail failed")
 		}
 		s.resolveWorkVenue(&work)
 		s.registerWorkCandidates(work)
@@ -193,6 +202,8 @@ func parseInternalID(raw string) (kind, value string, err error) {
 			return "", "", apperr.New(apperr.CodeInvalidArgument, "invalid internal doi id")
 		}
 		return "doi", norm, nil
+	case strings.HasPrefix(raw, "doaj:"):
+		return "doaj", strings.TrimPrefix(raw, "doaj:"), nil
 	case strings.HasPrefix(raw, "openalex:"):
 		v := strings.TrimSpace(strings.TrimPrefix(raw, "openalex:"))
 		if v == "" {

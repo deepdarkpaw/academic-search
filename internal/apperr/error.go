@@ -28,6 +28,8 @@ const (
 	CodeQuotaLimited                Code = "quota_limited"
 	CodeBudgetExhausted             Code = "budget_exhausted"
 	CodeCapped                      Code = "capped"
+	CodeUnsupportedFilter           Code = "unsupported_filter"
+	CodeAnonymousSearchPaused       Code = "anonymous_search_paused"
 )
 
 // Error carries a stable code while preserving the underlying cause.

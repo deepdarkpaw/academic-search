@@ -579,6 +579,18 @@ func TestStatusErrorMapping(t *testing.T) {
 	}
 }
 
+func TestTemporaryAnonymousPauseIsNotAnEmptyPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"Anonymous search is paused while the search cluster recovers. key=do-not-echo"}`, http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	client, _ := New(srv.URL, srv.Client(), "", "")
+	_, err := client.Search(t.Context(), provider.SearchRequest{Query: "cryocooler"})
+	if apperr.CodeOf(err) != apperr.CodeAnonymousSearchPaused || strings.Contains(err.Error(), "do-not-echo") {
+		t.Fatalf("unexpected upstream error: %v", err)
+	}
+}
+
 func TestRedactAPIKey(t *testing.T) {
 	err := redactAPIKey(errors.New("request https://api.openalex.org/works?api_key=super-secret&search=x failed"))
 	if strings.Contains(err.Error(), "super-secret") || !strings.Contains(err.Error(), "[redacted]") {

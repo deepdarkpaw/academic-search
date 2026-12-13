@@ -33,8 +33,8 @@ func TestLoadTargetVenues(t *testing.T) {
 	}
 
 	list := reg.List()
-	if len(list) != 25 {
-		t.Fatalf("expected 25 venues, got %d", len(list))
+	if len(list) != 37 {
+		t.Fatalf("expected 37 venues, got %d", len(list))
 	}
 	for i := 1; i < len(list); i++ {
 		if list[i-1].ID >= list[i].ID {

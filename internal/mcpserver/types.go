@@ -53,15 +53,17 @@ type Paper struct {
 	CitationCount      int64                      `json:"citation_count,omitempty"`
 	ExternalIDs        map[domain.Provider]string `json:"external_ids,omitempty"`
 	Sources            []domain.Provider          `json:"sources,omitempty"`
+	SourceCredit       string                     `json:"source_credit,omitempty"`
 	FullTextCandidates []domain.FullTextCandidate `json:"fulltext_candidates,omitempty"`
 }
 
 // SearchPapersOutput is the compact search tool payload.
 // JSON keys works, failures, and next_cursor are preserved for clients.
 type SearchPapersOutput struct {
-	Works      []Paper               `json:"works"`
-	Failures   []app.ProviderFailure `json:"failures,omitempty"`
-	NextCursor string                `json:"next_cursor,omitempty"`
+	CoverageNotes []app.CoverageNote    `json:"coverage_notes,omitempty"`
+	Works         []Paper               `json:"works"`
+	Failures      []app.ProviderFailure `json:"failures,omitempty"`
+	NextCursor    string                `json:"next_cursor,omitempty"`
 }
 
 // GetPaperInput is the MCP input schema for get_paper.
@@ -182,6 +184,11 @@ func PaperFromWork(w domain.Work) Paper {
 	}
 	if sources := paperSources(w); len(sources) > 0 {
 		out.Sources = sources
+		for _, source := range sources {
+			if source == domain.ProviderJStage {
+				out.SourceCredit = "Provided by JST. Powered by J-STAGE: https://www.jstage.jst.go.jp/"
+			}
+		}
 	}
 	if len(w.FullTextCandidates) > 0 {
 		out.FullTextCandidates = append([]domain.FullTextCandidate(nil), w.FullTextCandidates...)
@@ -200,9 +207,10 @@ func SearchPapersOutputFromApp(in app.SearchOutput) SearchPapersOutput {
 		failures = append([]app.ProviderFailure(nil), in.Failures...)
 	}
 	return SearchPapersOutput{
-		Works:      works,
-		Failures:   failures,
-		NextCursor: in.NextCursor,
+		CoverageNotes: in.CoverageNotes,
+		Works:         works,
+		Failures:      failures,
+		NextCursor:    in.NextCursor,
 	}
 }
 

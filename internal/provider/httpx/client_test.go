@@ -37,6 +37,21 @@ func TestDoJSONAndHeaders(t *testing.T) {
 	}
 }
 
+func TestDoXMLRejectsTrailingElementsAndOversize(t *testing.T) {
+	for _, payload := range []string{"<feed/><feed/>", "<feed>1234567890</feed>", "<feed>", "<feed/>        "} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(payload))
+		}))
+		client, _ := New(srv.URL, srv.Client(), "")
+		client.maxBodyBytes = 14
+		req, _ := client.NewRequest(t.Context(), http.MethodGet, "/", nil)
+		if err := client.DoXML(req, &struct{}{}); err == nil {
+			t.Errorf("accepted %q", payload)
+		}
+		srv.Close()
+	}
+}
+
 func TestDoJSONStatusError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "5")

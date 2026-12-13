@@ -45,6 +45,7 @@ func (s *Service) Search(ctx context.Context, in SearchInput) (SearchOutput, err
 	}
 	results := s.runSearchJobs(ctx, jobs)
 	page := state.merge(normalized, results)
+	page.CoverageNotes = coverageNotes(resolved)
 	snapshot := searchSnapshot{Output: page}
 	if state.hasMore() {
 		snapshot.More, err = json.Marshal(state)
@@ -120,8 +121,8 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 	if query == "" && len(venues) == 0 && len(authors) == 0 {
 		return normalizedSearch{}, nil, apperr.New(apperr.CodeInvalidArgument, "query, venues, or authors is required")
 	}
-	if in.FromYear < 0 || in.ToYear < 0 {
-		return normalizedSearch{}, nil, apperr.New(apperr.CodeInvalidArgument, "years must be non-negative")
+	if in.FromYear < 0 || in.ToYear < 0 || in.FromYear > 9999 || in.ToYear > 9999 {
+		return normalizedSearch{}, nil, apperr.New(apperr.CodeInvalidArgument, "years must be between 0 and 9999")
 	}
 	if in.FromYear > 0 && in.ToYear > 0 && in.FromYear > in.ToYear {
 		return normalizedSearch{}, nil, apperr.New(apperr.CodeInvalidArgument, "from_year must be less than or equal to to_year")
@@ -150,7 +151,7 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 		return normalizedSearch{}, nil, err
 	}
 
-	sources, err := s.resolveSources(in.Sources)
+	sources, err := s.resolveSources(in.Sources, resolved, in.OpenAccessOnly)
 	if err != nil {
 		return normalizedSearch{}, nil, err
 	}
@@ -170,11 +171,29 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 	return n, resolved, nil
 }
 
-func (s *Service) resolveSources(requested []domain.Provider) ([]domain.Provider, error) {
+func (s *Service) resolveSources(requested []domain.Provider, journals []resolvedVenue, openOnly bool) ([]domain.Provider, error) {
 	if len(requested) == 0 {
-		// Default to all configured searchers in registration order.
-		out := make([]domain.Provider, len(s.searcherOrder))
-		copy(out, s.searcherOrder)
+		// Supplemental indexes are automatic for matching catalog journals.
+		// General keyword searches only query them when explicitly requested.
+		out := make([]domain.Provider, 0, len(s.searcherOrder))
+		for _, p := range s.searcherOrder {
+			if p == domain.ProviderJStage || p == domain.ProviderDOAJ {
+				if p == domain.ProviderJStage && openOnly {
+					continue
+				}
+				matched := false
+				for _, journal := range journals {
+					if venueHasPlatform(journal.Venue, string(p)) {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					continue
+				}
+			}
+			out = append(out, p)
+		}
 		return out, nil
 	}
 	out := make([]domain.Provider, 0, len(requested))
@@ -297,9 +316,10 @@ func (state *searchState) merge(in normalizedSearch, results []searchJobResult) 
 	for _, res := range results {
 		job := state.Jobs[res.Key]
 		if res.Err != nil {
-			out.Failures = append(out.Failures, providerFailure(res.Provider, "search", res.Err, "provider search failed"))
-			// Retry the same upstream cursor once, never spin on a failed source.
-			job.Done, job.Failed = job.Failed, true
+			failure := providerFailure(res.Provider, "search", res.Err, "provider search failed")
+			out.Failures = append(out.Failures, failure)
+			// Do not advertise a retry for a filter the provider cannot apply.
+			job.Done, job.Failed = job.Failed || failure.Code == apperr.CodeUnsupportedFilter || failure.Code == apperr.CodeCapped, true
 		} else {
 			for i, w := range res.Page.Works {
 				if !seen[searchIdentity(w)] {
@@ -308,7 +328,10 @@ func (state *searchState) merge(in normalizedSearch, results []searchJobResult) 
 			}
 			job.Offset += max(len(res.Page.Works), res.Page.Scanned)
 			next := strings.TrimSpace(res.Page.NextCursor)
-			job.Done = next == "" || next == job.Next
+			if res.Page.Capped {
+				out.Failures = append(out.Failures, ProviderFailure{Provider: res.Provider, Operation: "search", Code: apperr.CodeCapped, Message: "source result limit reached; narrow the year range or query"})
+			}
+			job.Done = res.Page.Capped || next == "" || next == job.Next
 			job.Next, job.Failed = next, false
 		}
 		state.Jobs[res.Key] = job

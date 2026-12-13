@@ -54,7 +54,22 @@ The registry contains **25 optics, optical-engineering, and laser journals**. Th
 - `OE` retains its existing meaning, **Optics Express**; use `Optical Engineering` or `Opt. Eng.` for the SPIE journal. `Applied Optics` and `应用光学` are distinct journals.
 - Journal registration enables targeted search; it does not by itself add publisher full-text access.
 
-Search cursors now use v3 and research plans use research-v2. Start a fresh search/run after upgrading from the earlier journal routing.
+Search cursors now use v5 and research plans use research-v3. Start a fresh search/run after upgrading from the earlier journal routing.
+
+### Cryogenics and low-temperature literature
+
+Both `search_papers` and `research_start` accept `group:cryogenics` as a journal filter. It selects 12 journals, not a topic expansion; use `Cryogenics` for just the Elsevier journal. You can also filter by a checksum-valid ISSN outside the catalog (up to 100 distinct ISSNs per query). General indexes use that exact ISSN; unknown titles are not guessed.
+
+```json
+{"query":"cryocooler","venues":["group:cryogenics"],"from_year":2020,"limit":10}
+```
+
+- International titles: Cryogenics, Journal of Low Temperature Physics (`JLTP`), Low Temperature Physics, Superconductor Science and Technology (`SUST`), IEEE Transactions on Applied Superconductivity, and International Journal of Refrigeration (`IJR`).
+- Japan: 低温工学 (`TEION KOGAKU`) and 日本冷凍空調学会論文集. The [J-STAGE WebAPI](https://www.jstage.jst.go.jp/static/pages/JstageServices/TAB3/-char/en) accepts Japanese and English terms such as `冷凍機` or `cryocooler`. Its article results do not identify OA status; automatic routing skips it for OA-only searches. Powered by [J-STAGE](https://www.jstage.jst.go.jp/) (JST). Review its terms before use; commercial use requires permission.
+- China: 制冷学报 (`Journal of Refrigeration`) adds [DOAJ](https://doaj.org/api/v4/docs). Recent records may use English titles only. For articles without a DOI, pass `doaj:<id>` to `get_paper.internal_id`. DOAJ exposes up to 1,000 results per query; narrow the dates or use a research run with both years set to partition by year.
+- 低温工程, 低温物理学报, and 低温与超导 are indexed only where available. Their catalog entries do not imply native access to CNKI or Wanfang. Check `coverage_notes` and the provided journal links before interpreting an empty result.
+
+These public indexes need no key. They participate automatically for matching catalog titles. To search them beyond the catalog, specify `sources` explicitly, e.g. `["doaj", "jstage"]`. Set `DOAJ_ENABLED=false` or `JSTAGE_ENABLED=false` to disable them. For systematic searches, supply multilingual `query_variants` to `research_start` and check `research_status.coverage`; counts from different sources overlap and cannot be added as a unique article count.
 
 ### Public paper shape
 

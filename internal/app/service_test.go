@@ -432,6 +432,13 @@ func TestSearchPartialFailuresAndMerge(t *testing.T) {
 	}
 }
 
+func TestAnonymousSearchPauseIsActionable(t *testing.T) {
+	failure := providerFailure(domain.ProviderOpenAlex, "search", apperr.New(apperr.CodeAnonymousSearchPaused, "token=secret"), "search failed")
+	if !strings.Contains(failure.Message, "OPENALEX_API_KEY") || strings.Contains(failure.Message, "secret") {
+		t.Fatalf("unexpected diagnostic: %+v", failure)
+	}
+}
+
 func TestSearchCacheHitAndNoCacheOnFailure(t *testing.T) {
 	calls := atomic.Int32{}
 	searcher := &fakeSearcher{name: domain.ProviderCrossref, fn: func(_ context.Context, _ provider.SearchRequest) (provider.SearchPage, error) {

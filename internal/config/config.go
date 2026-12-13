@@ -88,7 +88,7 @@ type ProviderConfig struct {
 // Default returns conservative local defaults.
 func Default() Config {
 	return Config{
-		Server: ServerConfig{Name: "academic-search", Version: "0.2.0"},
+		Server: ServerConfig{Name: "academic-search", Version: "0.3.0"},
 		Paths: PathsConfig{
 			DataRoot:     "data",
 			DownloadRoot: "downloads",
@@ -107,6 +107,8 @@ func Default() Config {
 		},
 		Providers: map[string]ProviderConfig{
 			"crossref":      {Enabled: true, BaseURL: "https://api.crossref.org", Timeout: 30 * time.Second, RequestsPerSec: 3},
+			"doaj":          {Enabled: true, BaseURL: "https://doaj.org", Timeout: 20 * time.Second, RequestsPerSec: 1},
+			"jstage":        {Enabled: true, BaseURL: "https://api.jstage.jst.go.jp", Timeout: 20 * time.Second, RequestsPerSec: 0.5},
 			"openalex":      {Enabled: true, BaseURL: "https://api.openalex.org", Timeout: 30 * time.Second, RequestsPerSec: 10},
 			"unpaywall":     {Enabled: true, BaseURL: "https://api.unpaywall.org", Timeout: 30 * time.Second, RequestsPerSec: 3},
 			"arxiv":         {Enabled: true, BaseURL: "https://export.arxiv.org", Timeout: 30 * time.Second, RequestsPerSec: 1},

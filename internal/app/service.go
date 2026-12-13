@@ -51,11 +51,19 @@ type SearchInput struct {
 	Cursor         string
 }
 
+// CoverageNote warns about known limitations of the selected journal's indexes.
+type CoverageNote struct {
+	VenueID  string `json:"venue_id"`
+	Message  string `json:"message"`
+	Homepage string `json:"homepage,omitempty"`
+}
+
 // SearchOutput is a merged search page plus optional partial failures.
 type SearchOutput struct {
-	Works      []domain.Work     `json:"works"`
-	Failures   []ProviderFailure `json:"failures,omitempty"`
-	NextCursor string            `json:"next_cursor,omitempty"`
+	CoverageNotes []CoverageNote    `json:"coverage_notes,omitempty"`
+	Works         []domain.Work     `json:"works"`
+	Failures      []ProviderFailure `json:"failures,omitempty"`
+	NextCursor    string            `json:"next_cursor,omitempty"`
 }
 
 // Identifier selects exactly one paper identity for detail lookup.
@@ -83,8 +91,8 @@ type ProviderStatus struct {
 	Message            string          `json:"message,omitempty"`
 }
 
-// OpenAlexGetter resolves OpenAlex work IDs.
-type OpenAlexGetter interface {
+// WorkIDGetter resolves a provider's native work identifier.
+type WorkIDGetter interface {
 	GetByID(context.Context, string) (domain.Work, error)
 }
 
@@ -134,7 +142,8 @@ type Options struct {
 	Searchers       []provider.Searcher
 	DOIResolvers    []provider.Detailer
 	FullTextFinders []provider.FullTextFinder
-	OpenAlex        OpenAlexGetter
+	OpenAlex        WorkIDGetter
+	DOAJ            WorkIDGetter
 	IEEE            IEEEGetter
 	ArXiv           ArXivGetter
 	Cache           Cache
@@ -155,7 +164,8 @@ type Service struct {
 	searcherOrder   []domain.Provider
 	doiResolvers    []provider.Detailer
 	fullTextFinders []provider.FullTextFinder
-	openAlex        OpenAlexGetter
+	openAlex        WorkIDGetter
+	doaj            WorkIDGetter
 	ieee            IEEEGetter
 	arXiv           ArXivGetter
 	cache           Cache
@@ -247,6 +257,7 @@ func New(opts Options) (*Service, error) {
 		doiResolvers:    resolvers,
 		fullTextFinders: finders,
 		openAlex:        opts.OpenAlex,
+		doaj:            opts.DOAJ,
 		ieee:            opts.IEEE,
 		arXiv:           opts.ArXiv,
 		cache:           opts.Cache,
@@ -326,7 +337,7 @@ func cloneStatuses(in []ProviderStatus) []ProviderStatus {
 }
 
 func cloneSearchOutput(in SearchOutput) SearchOutput {
-	out := SearchOutput{NextCursor: in.NextCursor}
+	out := SearchOutput{NextCursor: in.NextCursor, CoverageNotes: append([]CoverageNote(nil), in.CoverageNotes...)}
 	if in.Works != nil {
 		out.Works = make([]domain.Work, len(in.Works))
 		for i := range in.Works {
@@ -358,6 +369,12 @@ func providerFailure(p domain.Provider, operation string, err error, generic str
 		code = apperr.CodeOf(err)
 	}
 	msg := strings.TrimSpace(generic)
+	switch code {
+	case apperr.CodeAnonymousSearchPaused:
+		msg = "OpenAlex temporarily paused anonymous search; retry later or configure OPENALEX_API_KEY"
+	case apperr.CodeUnsupportedFilter:
+		msg = "source cannot apply the requested filter"
+	}
 	if msg == "" {
 		msg = "provider operation failed"
 	}

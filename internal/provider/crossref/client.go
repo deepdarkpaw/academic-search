@@ -100,7 +100,7 @@ func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provid
 	if scanned < clampRows(req.Limit) || next == cursor {
 		next = ""
 	}
-	return provider.SearchPage{Works: works, NextCursor: next, Scanned: scanned}, nil
+	return provider.SearchPage{Works: works, NextCursor: next, Scanned: scanned, Total: payload.Message.Total}, nil
 }
 
 // GetByDOI fetches one work by DOI from Crossref /works/{doi}.

@@ -15,6 +15,7 @@ type searchResponse struct {
 }
 
 type searchMeta struct {
+	Count      int64  `json:"count"`
 	NextCursor string `json:"next_cursor"`
 }
 

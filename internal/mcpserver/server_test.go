@@ -827,7 +827,18 @@ func TestDownloadPDFAcceptsRawDOIWorkID(t *testing.T) {
 	}
 }
 
-// fakeOpenAlexDetail satisfies app.OpenAlexGetter for get_paper tests.
+func TestPaperCreditsJStageOnlyWhenPresent(t *testing.T) {
+	work := domain.Work{ProviderRecords: []domain.ProviderRecord{{Provider: domain.ProviderCrossref}}}
+	if PaperFromWork(work).SourceCredit != "" {
+		t.Fatal("unexpected J-STAGE attribution")
+	}
+	work.ProviderRecords = append(work.ProviderRecords, domain.ProviderRecord{Provider: domain.ProviderJStage})
+	if !strings.Contains(PaperFromWork(work).SourceCredit, "https://www.jstage.jst.go.jp/") {
+		t.Fatal("missing credit for merged J-STAGE record")
+	}
+}
+
+// fakeOpenAlexDetail satisfies app.WorkIDGetter for get_paper tests.
 type fakeOpenAlexDetail struct {
 	fn func(context.Context, string) (domain.Work, error)
 }

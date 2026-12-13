@@ -80,31 +80,33 @@ type ResearchCoverage struct {
 
 // ResearchStepOutput is returned by start/continue.
 type ResearchStepOutput struct {
-	RunID       string             `json:"run_id"`
-	State       string             `json:"state"`
-	CanContinue bool               `json:"can_continue"`
-	Requests    int                `json:"requests"`
-	Scanned     int                `json:"scanned"`
-	Accepted    int                `json:"accepted"`
-	UniqueWorks int                `json:"unique_works"`
-	Coverage    []ResearchCoverage `json:"coverage"`
-	Failures    []ProviderFailure  `json:"failures,omitempty"`
-	Termination string             `json:"termination,omitempty"`
+	CoverageNotes []CoverageNote     `json:"coverage_notes,omitempty"`
+	RunID         string             `json:"run_id"`
+	State         string             `json:"state"`
+	CanContinue   bool               `json:"can_continue"`
+	Requests      int                `json:"requests"`
+	Scanned       int                `json:"scanned"`
+	Accepted      int                `json:"accepted"`
+	UniqueWorks   int                `json:"unique_works"`
+	Coverage      []ResearchCoverage `json:"coverage"`
+	Failures      []ProviderFailure  `json:"failures,omitempty"`
+	Termination   string             `json:"termination,omitempty"`
 }
 
 // ResearchStatusOutput is a read-only run snapshot.
 type ResearchStatusOutput struct {
-	RunID       string             `json:"run_id"`
-	State       string             `json:"state"`
-	CanContinue bool               `json:"can_continue"`
-	Query       string             `json:"query"`
-	Variants    []string           `json:"query_variants,omitempty"`
-	Sources     []domain.Provider  `json:"sources"`
-	Scanned     int                `json:"scanned"`
-	Accepted    int                `json:"accepted"`
-	UniqueWorks int                `json:"unique_works"`
-	Coverage    []ResearchCoverage `json:"coverage"`
-	LastError   string             `json:"last_error,omitempty"`
+	CoverageNotes []CoverageNote     `json:"coverage_notes,omitempty"`
+	RunID         string             `json:"run_id"`
+	State         string             `json:"state"`
+	CanContinue   bool               `json:"can_continue"`
+	Query         string             `json:"query"`
+	Variants      []string           `json:"query_variants,omitempty"`
+	Sources       []domain.Provider  `json:"sources"`
+	Scanned       int                `json:"scanned"`
+	Accepted      int                `json:"accepted"`
+	UniqueWorks   int                `json:"unique_works"`
+	Coverage      []ResearchCoverage `json:"coverage"`
+	LastError     string             `json:"last_error,omitempty"`
 }
 
 // ResearchResultsOutput pages persisted unique works.
@@ -115,6 +117,7 @@ type ResearchResultsOutput struct {
 }
 
 type researchRequest struct {
+	CoverageNotes  []CoverageNote    `json:"coverage_notes,omitempty"`
 	Query          string            `json:"query"`
 	QueryVariants  []string          `json:"query_variants"`
 	Venues         []string          `json:"venues"`
@@ -162,11 +165,11 @@ func (s *Service) StartResearch(ctx context.Context, in ResearchStartInput) (Res
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
-	if err := s.research.PutResearchRun(ctx, run); err != nil {
-		return ResearchStepOutput{}, err
-	}
 	jobs, err := s.planResearchJobs(req, run.ID)
 	if err != nil {
+		return ResearchStepOutput{}, err
+	}
+	if err := s.research.PutResearchRun(ctx, run); err != nil {
 		return ResearchStepOutput{}, err
 	}
 	if err := s.research.ReplaceResearchJobs(ctx, run.ID, jobs); err != nil {
@@ -228,7 +231,7 @@ func (s *Service) ContinueResearch(ctx context.Context, in ResearchContinueInput
 	stepCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	out := ResearchStepOutput{RunID: runID}
+	out := ResearchStepOutput{RunID: runID, CoverageNotes: req.CoverageNotes}
 	failures := make([]ProviderFailure, 0)
 	requests := 0
 	for requests < budget {
@@ -280,7 +283,9 @@ func (s *Service) ContinueResearch(ctx context.Context, in ResearchContinueInput
 		jobs[idx].InputCursor = job.NextCursor
 		jobs[idx].NextCursor = strings.TrimSpace(page.NextCursor)
 		jobs[idx].State = jobStateRunning
-		if jobs[idx].NextCursor == "" {
+		if page.Capped {
+			jobs[idx].State = jobStateCapped
+		} else if jobs[idx].NextCursor == "" {
 			jobs[idx].State = jobStateExhausted
 		} else if cap := provider.KnownCapability(job.Provider); cap.MaxWindow > 0 && int64(jobs[idx].Scanned) >= cap.MaxWindow {
 			jobs[idx].State = jobStateCapped
@@ -345,17 +350,18 @@ func (s *Service) ResearchStatus(ctx context.Context, runID string) (ResearchSta
 		return ResearchStatusOutput{}, err
 	}
 	return ResearchStatusOutput{
-		RunID:       run.ID,
-		State:       run.State,
-		CanContinue: researchCanContinue(jobs, run),
-		Query:       req.Query,
-		Variants:    req.QueryVariants,
-		Sources:     req.Sources,
-		Scanned:     run.Scanned,
-		Accepted:    run.Accepted,
-		UniqueWorks: run.UniqueWorks,
-		Coverage:    coverageFromJobs(jobs),
-		LastError:   run.LastError,
+		CoverageNotes: req.CoverageNotes,
+		RunID:         run.ID,
+		State:         run.State,
+		CanContinue:   researchCanContinue(jobs, run),
+		Query:         req.Query,
+		Variants:      req.QueryVariants,
+		Sources:       req.Sources,
+		Scanned:       run.Scanned,
+		Accepted:      run.Accepted,
+		UniqueWorks:   run.UniqueWorks,
+		Coverage:      coverageFromJobs(jobs),
+		LastError:     run.LastError,
 	}, nil
 }
 
@@ -387,7 +393,7 @@ func (s *Service) ResearchResults(ctx context.Context, runID, sortMode string, o
 }
 
 func (s *Service) normalizeResearchRequest(in ResearchStartInput) (researchRequest, error) {
-	normalized, _, err := s.normalizeSearchInput(SearchInput{
+	normalized, journals, err := s.normalizeSearchInput(SearchInput{
 		Query: in.Query, Venues: in.Venues, Authors: in.Authors,
 		FromYear: in.FromYear, ToYear: in.ToYear, OpenAccessOnly: in.OpenAccessOnly,
 		Sources: in.Sources, Sort: in.Sort, Limit: defaultSearchLimit,
@@ -408,6 +414,7 @@ func (s *Service) normalizeResearchRequest(in ResearchStartInput) (researchReque
 		maxRecords = s.researchCfg.MaxRecordsPerRun
 	}
 	return researchRequest{
+		CoverageNotes:  coverageNotes(journals),
 		Query:          normalized.Query,
 		QueryVariants:  variants,
 		Venues:         normalized.Venues,
@@ -433,6 +440,16 @@ func (s *Service) planResearchJobs(req researchRequest, runID string) ([]storage
 			continue
 		}
 		for _, scope := range venueSearchScopes(source, resolved) {
+			// Year-by-year windows multiply by source, ISSN, and query variant.
+			// Bound the plan before allocating the next partition batch.
+			partitions := 1
+			capability := provider.KnownCapability(source)
+			if req.FromYear > 0 && req.ToYear > 0 && capability.MaxWindow > 0 && capability.DatePrecision != provider.DateNone {
+				partitions = req.ToYear - req.FromYear + 1
+			}
+			if len(jobs)+len(req.QueryVariants)*partitions > 4096 {
+				return nil, apperr.New(apperr.CodeCapped, "too many search partitions; narrow the year range or select fewer journals")
+			}
 			jobs = append(jobs, planScopedResearchJobs(req, runID, source, scope, now)...)
 		}
 	}
@@ -478,13 +495,9 @@ func planPartitions(from, to int, capab provider.Capability) []yearPartition {
 	if from <= 0 && to <= 0 {
 		return []yearPartition{{key: "all", from: 0, to: 0}}
 	}
-	if from <= 0 {
-		from = to
-	}
-	if to <= 0 {
-		to = from
-	}
-	if capab.MaxWindow <= 0 || capab.DatePrecision == provider.DateNone {
+	// A missing bound is not a request for exactly one year. Partition only
+	// fully specified ranges; otherwise let the provider apply the open bound.
+	if from <= 0 || to <= 0 || capab.MaxWindow <= 0 || capab.DatePrecision == provider.DateNone {
 		return []yearPartition{{key: fmt.Sprintf("%d-%d", from, to), from: from, to: to}}
 	}
 	out := make([]yearPartition, 0, to-from+1)
@@ -529,19 +542,26 @@ func (s *Service) searchResearchJob(ctx context.Context, searcher provider.Searc
 }
 
 func nextOpenResearchJob(jobs []storage.ResearchJob) int {
+	// Give each journal/source/variant a first page before following deep
+	// cursor chains; persistent timestamps keep this fair across steps.
+	oldest := -1
 	for i, job := range jobs {
 		switch job.State {
-		case jobStatePlanned, jobStateRunning, "":
+		case jobStatePlanned, "":
 			return i
+		case jobStateRunning:
+			if oldest < 0 || job.UpdatedAt.Before(jobs[oldest].UpdatedAt) {
+				oldest = i
+			}
 		}
 	}
-	return -1
+	return oldest
 }
 
 func applyResearchJobError(job storage.ResearchJob, err error) storage.ResearchJob {
 	job.RetryCount++
 	job.UpdatedAt = time.Now().UTC()
-	job.LastError = "provider search failed"
+	job.LastError = providerFailure(job.Provider, "research", err, "provider search failed").Message
 	switch apperr.CodeOf(err) {
 	case apperr.CodeAuthRequired:
 		job.State = jobStateAuthRequired

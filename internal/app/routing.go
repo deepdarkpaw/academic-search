@@ -1,8 +1,11 @@
 package app
 
 import (
+	"strings"
+
 	"academic-search/internal/apperr"
 	"academic-search/internal/domain"
+	"academic-search/internal/venue"
 )
 
 // resolveWorkVenue turns provider metadata into a catalog ID before merging.
@@ -13,9 +16,22 @@ func (s *Service) resolveWorkVenue(work *domain.Work) {
 				work.VenueID = v.ID
 				break
 			}
+			if work.VenueID == "" {
+				work.VenueID, _ = venue.NormalizeISSN(issn)
+			}
 		}
 	}
 	work.VenueISSNs = nil
+}
+
+func coverageNotes(journals []resolvedVenue) []CoverageNote {
+	var notes []CoverageNote
+	for _, rv := range journals {
+		if v := rv.Venue; v.CoverageNote != "" {
+			notes = append(notes, CoverageNote{VenueID: v.ID, Message: v.CoverageNote, Homepage: v.Homepage})
+		}
+	}
+	return notes
 }
 
 // venueScope is one upstream journal filter with its independent paging key.
@@ -27,16 +43,40 @@ type venueScope struct {
 func (s *Service) resolveSearchVenues(values []string) ([]resolvedVenue, error) {
 	resolved := make([]resolvedVenue, 0, len(values))
 	seen := make(map[string]struct{}, len(values))
-	for _, raw := range values {
-		v, ok := s.venues.Resolve(raw)
-		if !ok {
-			return nil, apperr.New(apperr.CodeInvalidArgument, "unknown venue")
+	add := func(v domain.Venue) {
+		if _, exists := seen[v.ID]; !exists {
+			seen[v.ID] = struct{}{}
+			resolved = append(resolved, resolvedVenue{Venue: v, ISSNs: v.ISSNs})
 		}
-		if _, exists := seen[v.ID]; exists {
+	}
+	for _, raw := range values {
+		if group, ok := strings.CutPrefix(raw, "group:"); ok {
+			found := false
+			for _, v := range s.venues.List() {
+				if v.Group != "" && strings.EqualFold(v.Group, strings.TrimSpace(group)) {
+					add(v)
+					found = true
+				}
+			}
+			if !found {
+				return nil, apperr.New(apperr.CodeInvalidArgument, "unknown venue group")
+			}
 			continue
 		}
-		seen[v.ID] = struct{}{}
-		resolved = append(resolved, resolvedVenue{Venue: v, ISSNs: append([]string(nil), v.ISSNs...)})
+		v, ok := s.venues.Resolve(raw)
+		if !ok {
+			// Registry aliases are conveniences, not an allowlist of journals.
+			// A standalone valid ISSN is routable through general index APIs.
+			issn, valid := venue.NormalizeISSN(raw)
+			if !valid {
+				return nil, apperr.New(apperr.CodeInvalidArgument, "unknown venue; use a catalog title or valid ISSN")
+			}
+			v = domain.Venue{ID: issn, ISSNs: []string{issn}}
+		}
+		add(v)
+	}
+	if len(collectISSNs(resolved)) > 100 {
+		return nil, apperr.New(apperr.CodeInvalidArgument, "select at most 100 distinct ISSNs per query")
 	}
 	return resolved, nil
 }
@@ -52,6 +92,16 @@ func venueSearchScopes(p domain.Provider, resolved []resolvedVenue) []venueScope
 	}
 
 	switch p {
+	case domain.ProviderJStage:
+		// The J-STAGE API accepts one ISSN and resolves both formats of the
+		// same title. Query it once per journal, not once per print/e-ISSN.
+		var scopes []venueScope
+		for _, rv := range resolved {
+			if len(rv.ISSNs) > 0 && (venueHasPlatform(rv.Venue, "jstage") || len(rv.Venue.Platforms) == 0) {
+				scopes = append(scopes, venueScope{key: key + ":" + rv.Venue.ID, issns: rv.ISSNs[:1]})
+			}
+		}
+		return scopes
 	case domain.ProviderIEEE, domain.ProviderScienceDirect, domain.ProviderSpringer, domain.ProviderOptica, domain.ProviderWOS:
 		scopes := make([]venueScope, 0, len(resolved))
 		for _, rv := range resolved {

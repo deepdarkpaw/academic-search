@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	searchCursorVersion = "v4"
+	searchCursorVersion = "v5"
 	// Crossref's server-side cursors expire after five minutes of inactivity.
 	searchCursorTTL = 4 * time.Minute
 	maxCursorBytes  = 32 << 20

@@ -82,6 +82,7 @@ func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provid
 	return provider.SearchPage{
 		Works:      works,
 		NextCursor: strings.TrimSpace(payload.Meta.NextCursor),
+		Total:      payload.Meta.Count,
 	}, nil
 }
 
@@ -190,6 +191,11 @@ func mapTransportError(err error, op string) error {
 			return apperr.New(apperr.CodeRateLimited, op)
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return apperr.New(apperr.CodeAuthRequired, op)
+		case http.StatusServiceUnavailable:
+			if strings.Contains(strings.ToLower(statusErr.Body), "anonymous search is paused") {
+				return apperr.New(apperr.CodeAnonymousSearchPaused, op)
+			}
+			return apperr.New(apperr.CodeProviderUnavailable, op)
 		default:
 			return apperr.New(apperr.CodeProviderUnavailable, op)
 		}

@@ -45,7 +45,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 	s.AddTool(
 		mcp.NewTool(
 			"search_papers",
-			mcp.WithDescription("Search papers by query, venues or authors. Sort: relevance (default), year or citations. Repeat the same filters with next_cursor to continue. Open access does not guarantee a PDF."),
+			mcp.WithDescription("Search by topic, authors or journals (catalog names, valid ISSNs or group:cryogenics for low-temperature journals). Sources include crossref, openalex, arxiv, doaj and jstage. Prefer English keywords for international and DOAJ records, Japanese or English for J-STAGE. Sort: relevance, year or citations. Repeat filters with next_cursor to continue; inspect failures and coverage_notes."),
 			mcp.WithInputSchema[SearchPapersInput](),
 			mcp.WithOutputSchema[ToolResult[SearchPapersOutput]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{
@@ -79,7 +79,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 	s.AddTool(
 		mcp.NewTool(
 			"list_venues",
-			mcp.WithDescription("List configured target venues"),
+			mcp.WithDescription("List catalog journals (optics, low-temperature physics, cryogenics, refrigeration and superconductivity) with aliases, ISSNs and coverage notes. Additional journals may be searched by ISSN."),
 			mcp.WithInputSchema[ListVenuesInput](),
 			mcp.WithOutputSchema[ToolResult[ListVenuesOutput]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{

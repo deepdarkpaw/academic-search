@@ -1,6 +1,6 @@
 server:
   name: academic-search
-  version: 0.2.0
+  version: 0.3.0
 
 paths:
   data_root: data
@@ -68,6 +68,18 @@ providers:
     refresh_token_ref: ieee_refresh_token
     cookie_ref: ieee_subscription_cookie
     cookie_host: ieeexplore.ieee.org
+
+  # Public indexes. Automatically used for matching journals, otherwise opt in via sources.
+  doaj:
+    enabled: true
+    base_url: https://doaj.org
+    timeout: 20s
+    requests_per_second: 1
+  jstage:
+    enabled: true
+    base_url: https://api.jstage.jst.go.jp
+    timeout: 20s
+    requests_per_second: 0.5
 
   # Stable publisher adapters (anonymous HTML / documented site endpoints)
   hplpb:

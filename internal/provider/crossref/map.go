@@ -13,6 +13,7 @@ type searchResponse struct {
 }
 
 type searchMessage struct {
+	Total      int64          `json:"total-results"`
 	NextCursor string         `json:"next-cursor"`
 	Items      []crossrefWork `json:"items"`
 }

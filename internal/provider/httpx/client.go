@@ -4,6 +4,7 @@ package httpx
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -90,18 +91,59 @@ func (c *Client) NewRequestWithHeaders(ctx context.Context, method, path string,
 
 // DoJSON executes request and strictly decodes one bounded JSON document.
 func (c *Client) DoJSON(request *http.Request, output any) error {
+	return c.decode(request, func(r io.Reader) error {
+		decoder := json.NewDecoder(r)
+		if err := decoder.Decode(output); err != nil {
+			return err
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err != io.EOF {
+			if err == nil {
+				return fmt.Errorf("trailing JSON value")
+			}
+			return err
+		}
+		return nil
+	})
+}
+
+// DoXML executes request and decodes one bounded XML document.
+func (c *Client) DoXML(request *http.Request, output any) error {
+	request.Header.Set("Accept", "application/atom+xml, application/xml, text/xml")
+	return c.decode(request, func(r io.Reader) error {
+		decoder := xml.NewDecoder(r)
+		if err := decoder.Decode(output); err != nil {
+			return err
+		}
+		for {
+			token, err := decoder.Token()
+			if err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			switch v := token.(type) {
+			case xml.Comment, xml.ProcInst:
+				continue
+			case xml.CharData:
+				if strings.TrimSpace(string(v)) == "" {
+					continue
+				}
+			}
+			return fmt.Errorf("trailing XML content")
+		}
+	})
+}
+
+func (c *Client) decode(request *http.Request, decodeBody func(io.Reader) error) error {
 	response, err := c.httpClient.Do(request)
 	if err != nil {
 		return fmt.Errorf("send provider request: %w", err)
 	}
 	defer response.Body.Close()
-
-	reader := io.LimitReader(response.Body, c.maxBodyBytes+1)
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		body, readErr := io.ReadAll(io.LimitReader(reader, 4096))
-		if readErr != nil {
-			body = nil
-		}
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 		return &StatusError{
 			StatusCode: response.StatusCode,
 			Status:     response.Status,
@@ -109,17 +151,12 @@ func (c *Client) DoJSON(request *http.Request, output any) error {
 			Body:       strings.TrimSpace(string(body)),
 		}
 	}
-
-	decoder := json.NewDecoder(reader)
-	if err := decoder.Decode(output); err != nil {
+	reader := &io.LimitedReader{R: response.Body, N: c.maxBodyBytes + 1}
+	if err := decodeBody(reader); err != nil {
 		return fmt.Errorf("decode provider response: %w", err)
 	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		if err == nil {
-			return fmt.Errorf("decode provider response: trailing JSON value")
-		}
-		return fmt.Errorf("decode provider response: %w", err)
+	if reader.N == 0 {
+		return fmt.Errorf("decode provider response: response exceeds %d bytes", c.maxBodyBytes)
 	}
 	return nil
 }

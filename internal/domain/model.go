@@ -22,6 +22,8 @@ const (
 	ProviderWOS           Provider = "wos"
 	ProviderSpringer      Provider = "springer"
 	ProviderScienceDirect Provider = "sciencedirect"
+	ProviderDOAJ          Provider = "doaj"
+	ProviderJStage        Provider = "jstage"
 )
 
 // Author is a normalized paper author.

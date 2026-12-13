@@ -82,6 +82,20 @@ func (c Capability) ClampPageSize(want int) int {
 // KnownCapability returns the static capability for a built-in provider.
 func KnownCapability(name domain.Provider) Capability {
 	switch name {
+	case domain.ProviderDOAJ:
+		return Capability{
+			Name: name, Search: true, Detail: true,
+			DefaultPageSize: 25, MaxPageSize: 50, Cursor: CursorPage, MaxWindow: 1000,
+			TotalReliable: true, DatePrecision: DateYear,
+			Filters: FilterSupport{Query: true, Author: true, Year: true, ISSN: true, OpenAccess: true},
+		}
+	case domain.ProviderJStage:
+		return Capability{
+			Name: name, Search: true,
+			DefaultPageSize: 25, MaxPageSize: 100, Cursor: CursorOffset,
+			TotalReliable: true, DatePrecision: DateYear,
+			Filters: FilterSupport{Query: true, Author: true, Year: true, ISSN: true},
+		}
 	case domain.ProviderCrossref:
 		return Capability{
 			Name: name, Search: true, Detail: true,

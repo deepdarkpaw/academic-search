@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -143,6 +144,13 @@ func normalizeVenue(raw domain.Venue) (domain.Venue, error) {
 	id := strings.TrimSpace(raw.ID)
 	name := strings.TrimSpace(raw.Name)
 	publisher := strings.TrimSpace(raw.Publisher)
+	homepage := strings.TrimSpace(raw.Homepage)
+	if homepage != "" {
+		u, err := url.Parse(homepage)
+		if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			return domain.Venue{}, errors.New("homepage must be an HTTP(S) URL without credentials")
+		}
+	}
 
 	if id == "" {
 		return domain.Venue{}, errors.New("empty id")
@@ -207,13 +215,16 @@ func normalizeVenue(raw domain.Venue) (domain.Venue, error) {
 	}
 
 	return domain.Venue{
-		ID:        id,
-		Name:      name,
-		Aliases:   aliases,
-		ISSNs:     issns,
-		Publisher: publisher,
-		Platforms: platforms,
-		Target:    raw.Target,
+		ID:           id,
+		Name:         name,
+		Aliases:      aliases,
+		ISSNs:        issns,
+		Publisher:    publisher,
+		Platforms:    platforms,
+		Group:        strings.TrimSpace(raw.Group),
+		Homepage:     homepage,
+		CoverageNote: strings.TrimSpace(raw.CoverageNote),
+		Target:       raw.Target,
 	}, nil
 }
 
