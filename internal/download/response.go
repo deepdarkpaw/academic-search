@@ -121,6 +121,8 @@ func classifyHTTPError(status int, contentType string, peek []byte) error {
 			return apperr.New(apperr.CodePaywalled, "upstream denied access as paywalled")
 		}
 		return apperr.New(apperr.CodeAuthRequired, "upstream forbidden the request")
+	case http.StatusNotAcceptable:
+		return apperr.New(apperr.CodeUpstreamRejected, "upstream did not accept the PDF request (HTTP 406)")
 	case http.StatusNotFound:
 		return apperr.New(apperr.CodeNotFound, "upstream resource not found")
 	case http.StatusTooManyRequests:

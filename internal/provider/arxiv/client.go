@@ -110,6 +110,23 @@ func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provid
 	}, nil
 }
 
+// GetByDOI resolves a DataCite arXiv DOI to the preprint rather than the
+// distinct journal DOI that can appear in the Atom entry.
+func (c *Client) GetByDOI(ctx context.Context, raw string) (domain.Work, error) {
+	doi, ok := domain.NormalizeDOI(raw)
+	id, arxivDOI := strings.CutPrefix(doi, "10.48550/arxiv.")
+	if !ok || !arxivDOI || (!modernArXivID.MatchString(id) && !legacyArXivID.MatchString(id)) {
+		return domain.Work{}, apperr.New(apperr.CodeInvalidArgument, "invalid arXiv DOI")
+	}
+	work, err := c.GetByArXivID(ctx, id)
+	if err != nil {
+		return domain.Work{}, err
+	}
+	work.DOI, work.ID = doi, "doi:"+doi
+	work.Provenance["doi"] = []domain.FieldSource{{Provider: c.Name(), RecordID: id, SourceURL: "https://doi.org/" + doi, RetrievedAt: time.Now().UTC()}}
+	return work, nil
+}
+
 // GetByArXivID fetches one work by modern or legacy arXiv identifier.
 func (c *Client) GetByArXivID(ctx context.Context, arxivID string) (domain.Work, error) {
 	id, ok := normalizeArXivID(arxivID)
@@ -118,7 +135,7 @@ func (c *Client) GetByArXivID(ctx context.Context, arxivID string) (domain.Work,
 	}
 
 	query := url.Values{}
-	query.Set("search_query", "id:"+id)
+	query.Set("id_list", id)
 	query.Set("start", "0")
 	query.Set("max_results", "1")
 
@@ -134,7 +151,12 @@ func (c *Client) GetByArXivID(ctx context.Context, arxivID string) (domain.Work,
 	if len(feed.Entries) == 0 {
 		return domain.Work{}, apperr.New(apperr.CodeNotFound, "arxiv work not found")
 	}
-	return mapWork(feed.Entries[0], time.Now().UTC()), nil
+	work := mapWork(feed.Entries[0], time.Now().UTC())
+	actual := work.ExternalIDs[domain.ProviderArXiv]
+	if actual != id && !strings.HasPrefix(actual, id+"v") {
+		return domain.Work{}, apperr.New(apperr.CodeNotFound, "arxiv returned a different ID")
+	}
+	return work, nil
 }
 
 func (c *Client) newRequest(ctx context.Context, path string, query url.Values) (*http.Request, error) {

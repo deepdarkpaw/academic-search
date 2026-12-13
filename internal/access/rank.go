@@ -33,6 +33,9 @@ func RankCandidates(candidates []domain.FullTextCandidate, creds Credentials) []
 		if items[i].allowed != items[j].allowed {
 			return items[i].allowed // true before false
 		}
+		if a, b := items[i].candidate.PDFVerified, items[j].candidate.PDFVerified; a != b {
+			return a
+		}
 		if ai, aj := accessRank(items[i].candidate.Rights.Access), accessRank(items[j].candidate.Rights.Access); ai != aj {
 			return ai < aj
 		}
@@ -93,17 +96,7 @@ func versionRank(v domain.FullTextVersion) int {
 }
 
 func cloneCandidate(c domain.FullTextCandidate) domain.FullTextCandidate {
-	out := domain.FullTextCandidate{
-		Provider:       c.Provider,
-		URL:            c.URL,
-		LandingPageURL: c.LandingPageURL,
-		Version:        c.Version,
-		Rights:         c.Rights,
-		Auth:           c.Auth,
-		ArtifactKind:   c.ArtifactKind,
-		Confidence:     c.Confidence,
-		MIMEType:       c.MIMEType,
-	}
+	out := c
 	if len(c.RequiredAuth) > 0 {
 		out.RequiredAuth = append([]domain.AuthRequirement(nil), c.RequiredAuth...)
 	}

@@ -43,8 +43,18 @@ type CacheConfig struct {
 }
 
 type DownloadConfig struct {
-	Concurrency int   `yaml:"concurrency"`
-	MaxBytes    int64 `yaml:"max_bytes"`
+	Concurrency int           `yaml:"concurrency"`
+	MaxBytes    int64         `yaml:"max_bytes"`
+	DoHURL      string        `yaml:"doh_url"`
+	Timeout     time.Duration `yaml:"timeout"`
+}
+
+// DownloadResolverURL selects an explicit DNS-over-HTTPS resolver for Fake-IP networks.
+func (c DownloadConfig) DownloadResolverURL() string {
+	if endpoint := os.Getenv("ACADEMIC_SEARCH_DOWNLOAD_DOH_URL"); endpoint != "" {
+		return endpoint
+	}
+	return c.DoHURL
 }
 
 // ResearchConfig bounds durable research runs.
@@ -78,7 +88,7 @@ type ProviderConfig struct {
 // Default returns conservative local defaults.
 func Default() Config {
 	return Config{
-		Server: ServerConfig{Name: "academic-search", Version: "dev"},
+		Server: ServerConfig{Name: "academic-search", Version: "0.2.0"},
 		Paths: PathsConfig{
 			DataRoot:     "data",
 			DownloadRoot: "downloads",

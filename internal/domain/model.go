@@ -57,11 +57,11 @@ const (
 type AuthRequirement string
 
 const (
-	AuthNone              AuthRequirement = "none"
-	AuthAPIKey            AuthRequirement = "api_key"
-	AuthToken             AuthRequirement = "token"
-	AuthCookie            AuthRequirement = "cookie"
-	AuthInstitutionToken  AuthRequirement = "institution_token"
+	AuthNone             AuthRequirement = "none"
+	AuthAPIKey           AuthRequirement = "api_key"
+	AuthToken            AuthRequirement = "token"
+	AuthCookie           AuthRequirement = "cookie"
+	AuthInstitutionToken AuthRequirement = "institution_token"
 )
 
 // ArtifactKind identifies the payload a full-text candidate would return.
@@ -116,6 +116,7 @@ type FullTextCandidate struct {
 	ArtifactKind   ArtifactKind      `json:"artifact_kind,omitempty"`
 	Confidence     float64           `json:"confidence"`
 	MIMEType       string            `json:"mime_type,omitempty"`
+	PDFVerified    bool              `json:"pdf_verified,omitempty"` // Anonymous response began with a PDF header.
 }
 
 // EffectiveAuth returns every credential scope the candidate requires.
@@ -138,6 +139,16 @@ func (c FullTextCandidate) EffectiveAuth() []AuthRequirement {
 	return []AuthRequirement{c.Auth}
 }
 
+// RequiresCredentials reports whether any scoped credential is needed.
+func (c FullTextCandidate) RequiresCredentials() bool {
+	for _, auth := range c.EffectiveAuth() {
+		if auth != AuthNone {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolvedArtifactKind returns the declared kind, or infers PDF from MIME type.
 func (c FullTextCandidate) ResolvedArtifactKind() ArtifactKind {
 	switch c.ArtifactKind {
@@ -152,7 +163,7 @@ func (c FullTextCandidate) ResolvedArtifactKind() ArtifactKind {
 	case "text/html", "application/xhtml+xml":
 		return ArtifactHTML
 	}
-	if c.Rights.Access == AccessLandingPage {
+	if c.Rights.Access == AccessLandingPage || (c.URL == "" && c.LandingPageURL != "") {
 		return ArtifactLanding
 	}
 	return ArtifactPDF

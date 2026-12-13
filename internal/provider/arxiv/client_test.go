@@ -367,7 +367,7 @@ func TestSearchMapsWorkProvenancePDFRights(t *testing.T) {
 		t.Fatalf("FullTextCandidates = %#v", work.FullTextCandidates)
 	}
 	cand := work.FullTextCandidates[0]
-	if cand.URL != "http://arxiv.org/pdf/2301.12345v2" {
+	if cand.URL != "https://arxiv.org/pdf/2301.12345v2" {
 		t.Fatalf("pdf url = %q", cand.URL)
 	}
 	if cand.LandingPageURL != "http://arxiv.org/abs/2301.12345v2" {
@@ -430,13 +430,12 @@ func TestGetByArXivIDModernLegacyAndURL(t *testing.T) {
 
 	var gotQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.Query().Get("search_query")
+		gotQuery = r.URL.Query().Get("id_list")
 		if r.URL.Query().Get("start") != "0" || r.URL.Query().Get("max_results") != "1" {
 			t.Errorf("start/max = %q/%q", r.URL.Query().Get("start"), r.URL.Query().Get("max_results"))
 		}
 		w.Header().Set("Content-Type", "application/atom+xml")
-		id := strings.TrimPrefix(gotQuery, "id:")
-		_, _ = w.Write([]byte(singleIDFeed(id)))
+		_, _ = w.Write([]byte(singleIDFeed(gotQuery)))
 	}))
 	defer server.Close()
 
@@ -464,8 +463,8 @@ func TestGetByArXivIDModernLegacyAndURL(t *testing.T) {
 		if err != nil {
 			t.Fatalf("input %q: %v", tc.in, err)
 		}
-		if gotQuery != "id:"+tc.want {
-			t.Fatalf("input %q search_query = %q want id:%s", tc.in, gotQuery, tc.want)
+		if gotQuery != tc.want {
+			t.Fatalf("input %q id_list = %q want %s", tc.in, gotQuery, tc.want)
 		}
 		if work.ExternalIDs[domain.ProviderArXiv] != tc.want {
 			t.Fatalf("input %q ExternalIDs = %#v", tc.in, work.ExternalIDs)

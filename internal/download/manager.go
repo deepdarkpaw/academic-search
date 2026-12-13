@@ -25,10 +25,11 @@ import (
 )
 
 const (
-	defaultMaxRetries    uint = 4
-	defaultReleaseWait        = 30 * time.Second
-	streamBufferSize          = 128 * 1024
-	progressPersistBytes      = 1 << 20 // ~1MB
+	defaultMaxRetries      uint = 4
+	defaultReleaseWait          = 30 * time.Second
+	defaultTransferTimeout      = 20 * time.Minute
+	streamBufferSize            = 128 * 1024
+	progressPersistBytes        = 1 << 20 // ~1MB
 )
 
 // Repository persists download records.
@@ -46,6 +47,8 @@ type Validator interface {
 // Config configures the download manager.
 type Config struct {
 	Root        string
+	DoHURL      string
+	Timeout     time.Duration
 	MaxBytes    int64
 	Concurrency int
 	MaxRetries  uint
@@ -68,6 +71,7 @@ type Manager struct {
 	root       string
 	maxBytes   int64
 	maxRetries uint
+	timeout    time.Duration
 	userAgent  string
 	limiters   map[domain.Provider]*rate.Limiter
 	client     *http.Client
@@ -77,12 +81,12 @@ type Manager struct {
 	authorizer interface {
 		Apply(context.Context, domain.FullTextCandidate, *http.Request) error
 	}
-	allowPrivateNetworks bool
-	locksMu              sync.Mutex
-	recordLocks          map[string]*recordLock
-	mu                   sync.Mutex
-	closed               bool
-	inflight             sync.WaitGroup
+	network     networkPolicy
+	locksMu     sync.Mutex
+	recordLocks map[string]*recordLock
+	mu          sync.Mutex
+	closed      bool
+	inflight    sync.WaitGroup
 }
 
 type recordLock struct {
@@ -119,7 +123,7 @@ var forbiddenNetworkPrefixes = []netip.Prefix{
 }
 
 // New constructs a Manager. client may be nil (defaults to http.DefaultClient).
-// validator may be nil (defaults to NewStrictPDFValidator).
+// validator may be nil (defaults to NewPDFValidator).
 func New(cfg Config, client *http.Client, repo Repository, validator Validator) (*Manager, error) {
 	if repo == nil {
 		return nil, apperr.New(apperr.CodeInvalidArgument, "download repository is required")
@@ -133,6 +137,12 @@ func New(cfg Config, client *http.Client, repo Repository, validator Validator) 
 	if cfg.Concurrency < 1 {
 		return nil, apperr.New(apperr.CodeInvalidArgument, "download concurrency must be at least 1")
 	}
+	if cfg.Timeout < 0 {
+		return nil, apperr.New(apperr.CodeInvalidArgument, "download timeout cannot be negative")
+	}
+	if cfg.Timeout == 0 {
+		cfg.Timeout = defaultTransferTimeout
+	}
 	root, err := filepath.Abs(filepath.Clean(cfg.Root))
 	if err != nil {
 		return nil, apperr.Wrap(apperr.CodeInvalidArgument, "resolve download root", err)
@@ -140,9 +150,13 @@ func New(cfg Config, client *http.Client, repo Repository, validator Validator) 
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, apperr.Wrap(apperr.CodeStorage, "create download root", err)
 	}
-	client = secureHTTPClient(client, cfg.AllowPrivateNetworks)
+	policy, err := newNetworkPolicy(cfg)
+	if err != nil {
+		return nil, err
+	}
+	client = secureHTTPClient(client, policy)
 	if validator == nil {
-		validator = NewStrictPDFValidator()
+		validator = NewPDFValidator()
 	}
 	maxRetries := cfg.MaxRetries
 	if maxRetries == 0 {
@@ -159,18 +173,19 @@ func New(cfg Config, client *http.Client, repo Repository, validator Validator) 
 		limiters = map[domain.Provider]*rate.Limiter{}
 	}
 	return &Manager{
-		root:                 root,
-		maxBytes:             cfg.MaxBytes,
-		maxRetries:           maxRetries,
-		userAgent:            cfg.UserAgent,
-		limiters:             limiters,
-		client:               client,
-		repo:                 repo,
-		validator:            validator,
-		pool:                 pool,
-		authorizer:           cfg.Authorizer,
-		allowPrivateNetworks: cfg.AllowPrivateNetworks,
-		recordLocks:          make(map[string]*recordLock),
+		root:        root,
+		maxBytes:    cfg.MaxBytes,
+		maxRetries:  maxRetries,
+		timeout:     cfg.Timeout,
+		userAgent:   cfg.UserAgent,
+		limiters:    limiters,
+		client:      client,
+		repo:        repo,
+		validator:   validator,
+		pool:        pool,
+		authorizer:  cfg.Authorizer,
+		network:     policy,
+		recordLocks: make(map[string]*recordLock),
 	}, nil
 }
 
@@ -186,11 +201,13 @@ func (m *Manager) Download(ctx context.Context, workID string, candidate domain.
 	if !decision.Allowed {
 		return domain.DownloadRecord{}, apperr.New(decision.Code, decision.Reason)
 	}
+	ctx, cancel := context.WithTimeout(ctx, m.timeout)
+	defer cancel()
 	candidateURL, err := url.Parse(candidate.URL)
 	if err != nil {
 		return domain.DownloadRecord{}, apperr.New(apperr.CodeInvalidArgument, "candidate URL is invalid")
 	}
-	if err := validateNetworkURL(ctx, candidateURL, m.allowPrivateNetworks); err != nil {
+	if err := m.network.validateURL(ctx, candidateURL); err != nil {
 		return domain.DownloadRecord{}, err
 	}
 	finalPath, tempPath, _, err := resolvePaths(m.root, filename)
@@ -203,25 +220,32 @@ func (m *Manager) Download(ctx context.Context, workID string, candidate domain.
 	return m.runLocked(ctx, id, workID, candidate, finalPath, tempPath)
 }
 
-func secureHTTPClient(client *http.Client, allowPrivate bool) *http.Client {
+func secureHTTPClient(client *http.Client, policy networkPolicy) *http.Client {
 	if client == nil {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
-		if !allowPrivate {
-			transport.DialContext = publicDialContext
-		}
-		client = &http.Client{Transport: transport}
+		client = &http.Client{}
 	} else {
 		clone := *client
 		client = &clone
 	}
+	if !policy.allowPrivate {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.DialContext = policy.dialContext
+		transport.ResponseHeaderTimeout = 30 * time.Second
+		if policy.doh != nil {
+			// The dialer must connect to the validated IP, not delegate name
+			// resolution to an HTTP CONNECT proxy.
+			transport.Proxy = nil
+		}
+		client.Transport = transport
+	}
 	previousRedirect := client.CheckRedirect
 	client.CheckRedirect = func(request *http.Request, via []*http.Request) error {
-		if err := validateNetworkURL(request.Context(), request.URL, allowPrivate); err != nil {
+		if err := policy.validateURL(request.Context(), request.URL); err != nil {
 			return err
 		}
 		if len(via) > 0 {
-			if bound, _ := via[0].Context().Value(authBoundHostKey{}).(string); bound != "" && !strings.EqualFold(bound, request.URL.Host) {
-				return apperr.New(apperr.CodePolicyDenied, "credentialed download redirect changed host")
+			if bound, _ := via[0].Context().Value(authBoundHostKey{}).(string); bound != "" && (!strings.EqualFold(bound, request.URL.Host) || (via[0].URL.Scheme == "https" && request.URL.Scheme != "https")) {
+				return apperr.New(apperr.CodePolicyDenied, "credentialed download redirect changed host or left HTTPS")
 			}
 		}
 		if previousRedirect != nil {
@@ -235,33 +259,15 @@ func secureHTTPClient(client *http.Client, allowPrivate bool) *http.Client {
 	return client
 }
 
-func validateNetworkURL(ctx context.Context, target *url.URL, allowPrivate bool) error {
-	if target == nil || target.User != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" {
+func (p networkPolicy) validateURL(ctx context.Context, target *url.URL) error {
+	if target == nil || target.User != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Hostname() == "" {
 		return apperr.New(apperr.CodeInvalidArgument, "candidate URL must be an HTTP(S) URL without userinfo")
 	}
-	if allowPrivate {
+	if p.allowPrivate {
 		return nil
 	}
-	host := target.Hostname()
-	if ip := net.ParseIP(host); ip != nil {
-		if !isPublicIP(ip) {
-			return apperr.New(apperr.CodePolicyDenied, "candidate URL resolves to a private or local address")
-		}
-		return nil
-	}
-	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return apperr.Wrap(apperr.CodeProviderUnavailable, "resolve candidate host", err)
-	}
-	if len(addresses) == 0 {
-		return apperr.New(apperr.CodeProviderUnavailable, "candidate host has no addresses")
-	}
-	for _, address := range addresses {
-		if !isPublicIP(address.IP) {
-			return apperr.New(apperr.CodePolicyDenied, "candidate URL resolves to a private or local address")
-		}
-	}
-	return nil
+	_, err := p.resolve(ctx, target.Hostname(), false)
+	return err
 }
 
 func isPublicIP(ip net.IP) bool {
@@ -281,21 +287,18 @@ func isPublicIP(ip net.IP) bool {
 	return true
 }
 
-func publicDialContext(ctx context.Context, network, address string) (net.Conn, error) {
+func (p networkPolicy) dialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
-	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	addresses, err := p.resolve(ctx, host, true)
 	if err != nil {
 		return nil, err
 	}
-	dialer := &net.Dialer{}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	var lastErr error
 	for _, resolved := range addresses {
-		if !isPublicIP(resolved.IP) {
-			return nil, apperr.New(apperr.CodePolicyDenied, "dial target is private or local")
-		}
 		connection, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(resolved.IP.String(), port))
 		if dialErr == nil {
 			return connection, nil

@@ -18,6 +18,8 @@ const (
 	CodeChangedRemote               Code = "changed_remote"
 	CodeCorrupted                   Code = "corrupted"
 	CodePolicyDenied                Code = "policy_denied"
+	CodeSyntheticDNS                Code = "synthetic_dns"
+	CodeUpstreamRejected            Code = "upstream_rejected"
 	CodeProviderUnavailable         Code = "provider_unavailable"
 	CodeStorage                     Code = "storage_error"
 	CodeInternal                    Code = "internal_error"

@@ -106,6 +106,8 @@ func candidateFromLocation(loc unpaywallLocation, isBest, isOA bool, retrievedAt
 	if pdfURL != "" {
 		cand.URL = pdfURL
 		cand.MIMEType = "application/pdf"
+	} else {
+		cand.ArtifactKind = domain.ArtifactLanding
 	}
 	return cand, true
 }

@@ -34,6 +34,11 @@ type crossrefWork struct {
 	IsReferencedByCount int64             `json:"is-referenced-by-count"`
 	Link                []crossrefLink    `json:"link"`
 	License             []crossrefLicense `json:"license"`
+	Resource            struct {
+		Primary struct {
+			URL string `json:"URL"`
+		} `json:"primary"`
+	} `json:"resource"`
 }
 
 type crossrefAuthor struct {
@@ -125,7 +130,17 @@ func mapWork(item crossrefWork, retrievedAt time.Time) domain.Work {
 		work.Provenance["citation_count"] = []domain.FieldSource{source}
 	}
 
-	work.FullTextCandidates = mapFullText(item.Link, licenseURL, sourceURL, retrievedAt)
+	landing := strings.TrimSpace(item.Resource.Primary.URL)
+	if landing == "" {
+		landing = sourceURL
+	}
+	work.FullTextCandidates = mapFullText(item.Link, licenseURL, landing, retrievedAt)
+	if len(work.FullTextCandidates) == 0 && landing != "" {
+		work.FullTextCandidates = []domain.FullTextCandidate{{
+			Provider: domain.ProviderCrossref, LandingPageURL: landing, ArtifactKind: domain.ArtifactLanding,
+			Version: domain.VersionPublished, Rights: rights, Auth: domain.AuthNone, Confidence: 0.5,
+		}}
+	}
 	return work
 }
 

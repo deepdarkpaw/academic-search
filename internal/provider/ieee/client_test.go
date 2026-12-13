@@ -331,10 +331,10 @@ func TestSearchMapsOAWorkAndDoesNotLeakAPIKey(t *testing.T) {
 	if cand.URL == "" || cand.MIMEType != "application/pdf" {
 		t.Fatalf("candidate = %#v", cand)
 	}
-	if cand.Auth != domain.AuthAPIKey || cand.Confidence != 0.9 {
+	if cand.Auth != domain.AuthNone || cand.Confidence != 0.9 {
 		t.Fatalf("candidate auth/conf = %#v", cand)
 	}
-	if cand.Rights.Access != domain.AccessOfficialAPI {
+	if cand.Rights.Access != domain.AccessFreeToRead {
 		t.Fatalf("candidate access = %q", cand.Rights.Access)
 	}
 	if cand.Version != domain.VersionPublished {

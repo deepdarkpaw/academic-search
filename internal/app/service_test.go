@@ -690,7 +690,7 @@ func TestFindFullTextPartialRankDedupe(t *testing.T) {
 		},
 	}
 	svc.registerCandidates(work.ID, work.FullTextCandidates)
-	out, err := svc.FindFullText(context.Background(), work)
+	out, err := svc.FindFullText(context.Background(), work, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -710,7 +710,7 @@ func TestFindFullTextPartialRankDedupe(t *testing.T) {
 	}
 
 	// Without DOI, finders should not run.
-	out2, err := svc.FindFullText(context.Background(), domain.Work{Title: "no-doi", FullTextCandidates: work.FullTextCandidates})
+	out2, err := svc.FindFullText(context.Background(), domain.Work{Title: "no-doi", FullTextCandidates: work.FullTextCandidates}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

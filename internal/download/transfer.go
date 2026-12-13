@@ -90,7 +90,7 @@ func (m *Manager) transferOnce(ctx context.Context, rec *domain.DownloadRecord, 
 			req.Header.Set("If-Range", rec.ETag)
 		}
 	}
-	if candidate.Auth != domain.AuthNone {
+	if candidate.RequiresCredentials() {
 		req = req.WithContext(context.WithValue(req.Context(), authBoundHostKey{}, req.URL.Host))
 		if m.authorizer == nil {
 			return apperr.New(apperr.CodeAuthRequired, "download authorizer is unavailable")

@@ -16,7 +16,6 @@ const (
 	msgSearchFailed     = "search failed"
 	msgGetPaperFailed   = "get paper failed"
 	msgFindFullText     = "find fulltext failed"
-	msgDownloadFailed   = "download failed"
 	msgListVenuesFailed = "list venues failed"
 	msgStatusFailed     = "service status failed"
 	msgResearchFailed   = "research failed"
@@ -98,11 +97,7 @@ func (h *handlers) findFullText(ctx context.Context, _ mcp.CallToolRequest, in F
 
 	var work domain.Work
 	if hasDOI {
-		resolved, err := h.service.GetPaper(ctx, app.Identifier{DOI: in.DOI})
-		if err != nil {
-			return toolFromErr[app.FullTextOutput](err, msgFindFullText)
-		}
-		work = resolved
+		work.DOI = in.DOI
 	} else {
 		refID := strings.TrimSpace(in.Work.ID)
 		refDOI := strings.TrimSpace(in.Work.DOI)
@@ -121,7 +116,7 @@ func (h *handlers) findFullText(ctx context.Context, _ mcp.CallToolRequest, in F
 		}
 	}
 
-	out, err := h.service.FindFullText(ctx, work)
+	out, err := h.service.FindFullText(ctx, work, in.Verify)
 	if err != nil {
 		return toolFromErr[app.FullTextOutput](err, msgFindFullText)
 	}
@@ -130,9 +125,17 @@ func (h *handlers) findFullText(ctx context.Context, _ mcp.CallToolRequest, in F
 
 func (h *handlers) downloadPDF(ctx context.Context, _ mcp.CallToolRequest, in DownloadPDFInput) (ToolResult[domain.DownloadRecord], error) {
 	// Intentionally do not log filename or candidate content (may include secrets/URLs).
-	rec, err := h.service.DownloadPDF(ctx, in.WorkID, in.Candidate, in.Filename)
+	var rec domain.DownloadRecord
+	var err error
+	if in.Candidate == nil {
+		rec, err = h.service.DownloadBestPDF(ctx, in.WorkID, in.Filename)
+	} else {
+		rec, err = h.service.DownloadPDF(ctx, in.WorkID, *in.Candidate, in.Filename)
+	}
 	if err != nil {
-		return toolFromErr[domain.DownloadRecord](err, msgDownloadFailed)
+		code := apperr.CodeOf(err)
+		// Never echo provider errors, signed URLs or credentials.
+		return toolFailure[domain.DownloadRecord](code, app.PDFErrorMessage(code))
 	}
 	return toolSuccess(rec)
 }

@@ -1,6 +1,6 @@
 server:
   name: academic-search
-  version: dev
+  version: 0.2.0
 
 paths:
   data_root: data
@@ -17,6 +17,11 @@ cache:
 download:
   concurrency: 3
   max_bytes: 2147483648
+  # Optional DNS-JSON endpoint for systems returning Fake-IP (198.18.0.0/15).
+  # ACADEMIC_SEARCH_DOWNLOAD_DOH_URL overrides this. Only the hostname is queried.
+  doh_url: ""
+  # Time budget for the complete transfer, including retries. Client timeouts still apply.
+  timeout: 20m
 
 research:
   max_concurrency: 6

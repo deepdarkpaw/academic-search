@@ -96,7 +96,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 	s.AddTool(
 		mcp.NewTool(
 			"find_fulltext",
-			mcp.WithDescription("Find ranked full-text candidates for a work or DOI"),
+			mcp.WithDescription("Find ranked PDF candidates and work_id by DOI or work ID. Set verify=true to check for an anonymously readable PDF even if a source already lists a link. A landing page is not a PDF."),
 			mcp.WithInputSchema[FindFullTextInput](),
 			mcp.WithOutputSchema[ToolResult[app.FullTextOutput]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{
@@ -113,7 +113,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 	s.AddTool(
 		mcp.NewTool(
 			"download_pdf",
-			mcp.WithDescription("Download a full-text PDF candidate for a work"),
+			mcp.WithDescription("Download the best eligible PDF already issued for work_id (DOI or internal ID). Call find_fulltext first. To select a version, pass its exact candidate object."),
 			mcp.WithInputSchema[DownloadPDFInput](),
 			mcp.WithOutputSchema[ToolResult[domain.DownloadRecord]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{

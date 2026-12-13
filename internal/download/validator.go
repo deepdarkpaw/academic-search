@@ -1,29 +1,38 @@
 package download
 
 import (
+	"sync"
+
 	"academic-search/internal/apperr"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
-// strictPDFValidator validates PDF structure with pdfcpu in strict mode.
-type strictPDFValidator struct{}
+type pdfValidator struct{}
 
-// NewStrictPDFValidator returns a Validator that uses pdfcpu ValidationStrict.
-func NewStrictPDFValidator() Validator {
-	return strictPDFValidator{}
+var configurePDFCPU sync.Once
+
+// NewPDFValidator checks the structure as a PDF reader would, not as a PDF
+// authoring conformance checker. The transfer also checks magic and EOF.
+func NewPDFValidator() Validator {
+	configurePDFCPU.Do(api.DisableConfigDir)
+	return pdfValidator{}
 }
 
-// Validate runs strict pdfcpu validation on path.
-func (strictPDFValidator) Validate(path string) error {
+func (pdfValidator) Validate(path string) error {
 	if path == "" {
 		return apperr.New(apperr.CodeInvalidArgument, "pdf path is required")
 	}
 	conf := model.NewDefaultConfiguration()
-	conf.ValidationMode = model.ValidationStrict
+	// Published files can omit nonessential fields such as FontFamily.
+	// Always validate in reader-compatible mode, never accept an unparsed PDF.
+	conf.ValidationMode = model.ValidationRelaxed
+	conf.Offline = true
+	conf.ValidateLinks = false
+	conf.Optimize = false
 	if err := api.ValidateFile(path, conf); err != nil {
-		return apperr.Wrap(apperr.CodeCorrupted, "strict pdf validation failed", err)
+		return apperr.Wrap(apperr.CodeCorrupted, "PDF structure validation failed", err)
 	}
 	return nil
 }

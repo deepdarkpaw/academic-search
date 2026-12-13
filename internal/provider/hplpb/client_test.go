@@ -395,6 +395,10 @@ func TestGetByDOIPathAndParseDetailOpenLicense(t *testing.T) {
 	var gotPath string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.EscapedPath()
+		if r.URL.Path != "/cn/article/doi/10.11884/HPLPB202638.260136" {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(readFixture(t, "detail.html"))
 	}))
@@ -404,16 +408,12 @@ func TestGetByDOIPathAndParseDetailOpenLicense(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	work, err := client.GetByDOI(context.Background(), "https://doi.org/10.11884/HPLPB202638.260136")
+	work, err := client.GetByDOI(context.Background(), "https://doi.org/10.11884/hplpb202638.260136")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotPath != "/cn/article/doi/10.11884%2Fhplpb202638.260136" &&
-		gotPath != "/cn/article/doi/10.11884%2FHPLPB202638.260136" {
-		// NormalizeDOI lowercases, so path-escape of lower form.
-		if gotPath != "/cn/article/doi/"+url.PathEscape("10.11884/hplpb202638.260136") {
-			t.Fatalf("path = %q", gotPath)
-		}
+	if gotPath != "/cn/article/doi/"+url.PathEscape("10.11884/HPLPB202638.260136") {
+		t.Fatalf("path = %q", gotPath)
 	}
 	if work.DOI != "10.11884/hplpb202638.260136" {
 		t.Fatalf("DOI = %q", work.DOI)

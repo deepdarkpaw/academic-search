@@ -1,6 +1,7 @@
 package openalex
 
 import (
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ type openalexWork struct {
 	Authorships           []openalexAuthorship `json:"authorships"`
 	PrimaryLocation       *openalexLocation    `json:"primary_location"`
 	BestOALocation        *openalexLocation    `json:"best_oa_location"`
+	Locations             []openalexLocation   `json:"locations"`
 	OpenAccess            openalexOpenAccess   `json:"open_access"`
 }
 
@@ -138,7 +140,7 @@ func mapWork(item openalexWork, retrievedAt time.Time) domain.Work {
 		work.Provenance["citation_count"] = []domain.FieldSource{source}
 	}
 
-	work.FullTextCandidates = mapFullTextCandidates(item, rights, retrievedAt)
+	work.FullTextCandidates = mapFullTextCandidates(item, retrievedAt)
 	return work
 }
 
@@ -164,53 +166,58 @@ func mapAuthors(authorships []openalexAuthorship) []domain.Author {
 	return out
 }
 
-func mapFullTextCandidates(item openalexWork, fallbackRights domain.RightsStatus, retrievedAt time.Time) []domain.FullTextCandidate {
-	// Prefer best OA over primary when both map to the same URL key:
-	// process primary first, then best OA overwrites with higher confidence.
-	order := []*openalexLocation{item.PrimaryLocation, item.BestOALocation}
-	confidences := []float64{0.7, 0.9}
-
-	byKey := make(map[string]domain.FullTextCandidate)
-	keys := make([]string, 0, 2)
-	for i, loc := range order {
+func mapFullTextCandidates(item openalexWork, retrievedAt time.Time) []domain.FullTextCandidate {
+	var out []domain.FullTextCandidate
+	byURL := make(map[string]int)
+	add := func(loc *openalexLocation, confidence float64) {
 		if loc == nil {
-			continue
+			return
 		}
-		cand, ok := candidateFromLocation(loc, fallbackRights, confidences[i], retrievedAt)
+		cand, ok := candidateFromLocation(loc, confidence, retrievedAt)
 		if !ok {
-			continue
+			return
 		}
-		key := candidateKey(cand)
-		if key == "" {
-			continue
+		key := firstNonEmpty(cand.URL, cand.LandingPageURL)
+		if i, exists := byURL[key]; exists {
+			prev := out[i]
+			if (prev.Rights.Access == domain.AccessUnknown && cand.Rights.Access != domain.AccessUnknown) ||
+				(cand.Confidence > prev.Confidence && cand.Rights.Access != domain.AccessUnknown) {
+				out[i] = cand
+			}
+			return
 		}
-		if _, exists := byKey[key]; !exists {
-			keys = append(keys, key)
-		}
-		byKey[key] = cand
+		byURL[key] = len(out)
+		out = append(out, cand)
 	}
-	if len(keys) == 0 {
-		return nil
+	add(item.PrimaryLocation, 0.7)
+	add(item.BestOALocation, 0.9)
+	// The best OA location can be a publisher HTML page while another
+	// location holds the only actual PDF (often an author manuscript).
+	for i := range item.Locations {
+		loc := &item.Locations[i]
+		if loc.PDFURL != "" || loc.IsOA {
+			add(loc, 0.65)
+		}
 	}
-	out := make([]domain.FullTextCandidate, 0, len(keys))
-	for _, key := range keys {
-		out = append(out, byKey[key])
+	if raw := strings.TrimSpace(item.OpenAccess.OAURL); raw != "" && item.OpenAccess.IsOA {
+		loc := openalexLocation{LandingPageURL: raw, IsOA: true}
+		if u, err := url.Parse(raw); err == nil && strings.HasSuffix(strings.ToLower(u.Path), ".pdf") {
+			loc.PDFURL, loc.LandingPageURL = raw, ""
+		}
+		add(&loc, 0.6)
 	}
 	return out
 }
 
-func candidateFromLocation(loc *openalexLocation, fallbackRights domain.RightsStatus, confidence float64, retrievedAt time.Time) (domain.FullTextCandidate, bool) {
+func candidateFromLocation(loc *openalexLocation, confidence float64, retrievedAt time.Time) (domain.FullTextCandidate, bool) {
 	pdfURL := strings.TrimSpace(loc.PDFURL)
 	landingURL := strings.TrimSpace(loc.LandingPageURL)
 	if pdfURL == "" && landingURL == "" {
 		return domain.FullTextCandidate{}, false
 	}
 
+	// Rights on one copy do not authorize a different publisher or repository.
 	rights := rightsFromLicense(loc.License, loc.IsOA, retrievedAt)
-	// Keep evidence from work-level rights when location has no stronger signal.
-	if rights.Access == domain.AccessUnknown && fallbackRights.Access != domain.AccessUnknown {
-		rights = fallbackRights
-	}
 
 	cand := domain.FullTextCandidate{
 		Provider:       domain.ProviderOpenAlex,
@@ -223,15 +230,10 @@ func candidateFromLocation(loc *openalexLocation, fallbackRights domain.RightsSt
 	if pdfURL != "" {
 		cand.URL = pdfURL
 		cand.MIMEType = "application/pdf"
+	} else {
+		cand.ArtifactKind = domain.ArtifactLanding
 	}
 	return cand, true
-}
-
-func candidateKey(cand domain.FullTextCandidate) string {
-	if u := strings.TrimSpace(cand.URL); u != "" {
-		return strings.ToLower(u)
-	}
-	return strings.ToLower(strings.TrimSpace(cand.LandingPageURL))
 }
 
 func rightsFromOpenAlex(item openalexWork, retrievedAt time.Time) domain.RightsStatus {

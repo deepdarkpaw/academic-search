@@ -23,19 +23,48 @@ type candidateEntry struct {
 }
 
 // FindFullText collects, deduplicates, and ranks full-text candidates for a work.
-func (s *Service) FindFullText(ctx context.Context, work domain.Work) (FullTextOutput, error) {
+func (s *Service) FindFullText(ctx context.Context, work domain.Work, verify bool) (FullTextOutput, error) {
 	if s == nil {
 		return FullTextOutput{}, apperr.New(apperr.CodeInternal, "service is nil")
 	}
 
+	// A client may only select an identity, never supply candidate data.
 	workID := strings.TrimSpace(work.ID)
-
-	failures := make([]ProviderFailure, 0)
 	doi, doiOK := domain.NormalizeDOI(work.DOI)
-	if workID == "" && doiOK {
+	if strings.TrimSpace(work.DOI) != "" && !doiOK {
+		return FullTextOutput{}, apperr.New(apperr.CodeInvalidArgument, "invalid DOI")
+	}
+	if !doiOK {
+		doi, doiOK = domain.NormalizeDOI(workID)
+	}
+	if doiOK {
 		workID = "doi:" + doi
 	}
 	candidates := s.knownCandidates(workID)
+	if !doiOK && workID != "" && len(candidates) == 0 {
+		resolved, err := s.GetPaper(ctx, Identifier{InternalID: workID})
+		if err != nil {
+			return FullTextOutput{}, err
+		}
+		candidates = resolved.FullTextCandidates
+		doi, doiOK = domain.NormalizeDOI(resolved.DOI)
+	}
+	var failures []ProviderFailure
+	if doiOK {
+		// Reuse known index locations, but still resolve publisher search cards
+		// that only hold a landing page. Skip only sources already represented.
+		skip := make(map[domain.Provider]bool)
+		for _, c := range candidates {
+			if c.Provider == domain.ProviderOpenAlex || c.Provider == domain.ProviderCrossref || c.URL != "" {
+				skip[c.Provider] = true
+			}
+		}
+		works, errs := s.resolveDOI(ctx, doi, skip)
+		failures = append(failures, errs...)
+		for _, detail := range works {
+			candidates = append(candidates, detail.FullTextCandidates...)
+		}
+	}
 	if doiOK && len(s.fullTextFinders) > 0 {
 		type finderResult struct {
 			provider   domain.Provider
@@ -45,15 +74,15 @@ func (s *Service) FindFullText(ctx context.Context, work domain.Work) (FullTextO
 		results := make([]finderResult, len(s.fullTextFinders))
 		var wg sync.WaitGroup
 		for i, f := range s.fullTextFinders {
-			wg.Add(1)
-			go func(i int, f interface {
-				Name() domain.Provider
-				FindFullText(context.Context, string) ([]domain.FullTextCandidate, error)
-			}) {
-				defer wg.Done()
-				cs, err := f.FindFullText(ctx, doi)
+			wg.Go(func() {
+				var cs []domain.FullTextCandidate
+				err := s.executor.Run(ctx, f.Name(), func(ctx context.Context) error {
+					var err error
+					cs, err = f.FindFullText(ctx, doi)
+					return err
+				})
 				results[i] = finderResult{provider: f.Name(), candidates: cs, err: err}
-			}(i, f)
+			})
 		}
 		wg.Wait()
 
@@ -62,24 +91,73 @@ func (s *Service) FindFullText(ctx context.Context, work domain.Work) (FullTextO
 				failures = append(failures, providerFailure(res.provider, "find_fulltext", res.err, "provider fulltext lookup failed"))
 				continue
 			}
-			if len(res.candidates) > 0 {
-				candidates = append(candidates, res.candidates...)
-				s.registerCandidates(workID, res.candidates)
-			}
+			candidates = append(candidates, res.candidates...)
 		}
 	}
 
-	deduped := dedupeCandidates(candidates)
-	ranked := access.RankCandidates(deduped, s.credentials)
-
-	out := FullTextOutput{
-		Candidates: ranked,
-		Failures:   failures,
+	ranked := dedupeCandidates(access.RankCandidates(candidates, s.credentials))
+	if s.pdfResolver != nil && len(ranked) > 0 && (verify || !access.Evaluate(ranked[0], s.credentials).Allowed) {
+		verified, errs := s.resolvePublicPDF(ctx, doi, ranked)
+		failures = append(failures, errs...)
+		if verified != nil {
+			ranked = dedupeCandidates(append([]domain.FullTextCandidate{*verified}, ranked...))
+		}
 	}
-	return FullTextOutput{
-		Candidates: cloneCandidates(out.Candidates),
-		Failures:   append([]ProviderFailure(nil), out.Failures...),
-	}, nil
+	if ranked == nil {
+		ranked = []domain.FullTextCandidate{}
+	}
+	s.registerCandidates(workID, ranked)
+	if doiOK && workID != "doi:"+doi {
+		s.registerCandidates("doi:"+doi, ranked)
+	}
+	return FullTextOutput{WorkID: workID, Candidates: ranked, Failures: failures}, nil
+}
+
+// resolvePublicPDF is bounded even if an upstream record has many locations.
+// Only the resolver can establish public readability for an unknown link.
+func (s *Service) resolvePublicPDF(ctx context.Context, doi string, candidates []domain.FullTextCandidate) (*domain.FullTextCandidate, []ProviderFailure) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var failures []ProviderFailure
+	for _, cand := range candidates {
+		if len(failures) >= 3 || ctx.Err() != nil {
+			break
+		}
+		kind := cand.ResolvedArtifactKind()
+		if cand.RequiresCredentials() || cand.Rights.Access == domain.AccessSubscription || cand.Rights.Access == domain.AccessOfficialAPI ||
+			(kind != domain.ArtifactPDF && kind != domain.ArtifactLanding) {
+			continue
+		}
+		verified, err := s.pdfResolver.ResolvePublicPDF(ctx, doi, cand)
+		if err != nil {
+			failures = append(failures, providerFailure(cand.Provider, "resolve_pdf", err, PDFErrorMessage(apperr.CodeOf(err))))
+			continue
+		}
+		return &verified, failures
+	}
+	return nil, failures
+}
+
+// DownloadBestPDF selects one previously issued, eligible PDF. It does not
+// accept arbitrary URLs, trigger discovery or try a different version on error.
+func (s *Service) DownloadBestPDF(ctx context.Context, workID, filename string) (domain.DownloadRecord, error) {
+	if s == nil {
+		return domain.DownloadRecord{}, apperr.New(apperr.CodeInternal, "service is nil")
+	}
+	if strings.TrimSpace(workID) == "" {
+		return domain.DownloadRecord{}, apperr.New(apperr.CodeInvalidArgument, "work_id is required")
+	}
+	if doi, ok := domain.NormalizeDOI(workID); ok {
+		workID = "doi:" + doi
+	}
+	ranked := access.RankCandidates(s.knownCandidates(workID), s.credentials)
+	if len(ranked) == 0 {
+		return domain.DownloadRecord{}, apperr.New(apperr.CodeNotFound, "no issued candidates; call find_fulltext first")
+	}
+	if decision := access.Evaluate(ranked[0], s.credentials); !decision.Allowed {
+		return domain.DownloadRecord{}, apperr.New(decision.Code, decision.Reason)
+	}
+	return s.DownloadPDF(ctx, workID, ranked[0], filename)
 }
 
 // DownloadPDF downloads a candidate through the configured downloader.
@@ -113,9 +191,33 @@ func (s *Service) DownloadPDF(ctx context.Context, workID string, candidate doma
 	rec, err := s.downloader.Download(ctx, workID, candidate, name, cloneCredentials(s.credentials))
 	if err != nil {
 		code := apperr.CodeOf(err)
-		return domain.DownloadRecord{}, apperr.New(code, "download failed")
+		return domain.DownloadRecord{}, apperr.New(code, PDFErrorMessage(code))
 	}
 	return rec, nil
+}
+
+// PDFErrorMessage exposes a stable explanation without upstream bodies or URLs.
+func PDFErrorMessage(code apperr.Code) string {
+	switch code {
+	case apperr.CodeSyntheticDNS:
+		return "DNS returned Fake-IP addresses; configure ACADEMIC_SEARCH_DOWNLOAD_DOH_URL or use public DNS for these hosts"
+	case apperr.CodePolicyDenied:
+		return "use an unmodified, issued PDF candidate with permitted access and a public network address"
+	case apperr.CodeNotFound:
+		return "no current candidate or resource not found; run find_fulltext again"
+	case apperr.CodeAuthRequired:
+		return "the source requires authentication"
+	case apperr.CodeBrowserVerificationRequired, apperr.CodeCaptcha:
+		return "the publisher requires browser verification"
+	case apperr.CodeNotPDF:
+		return "the source did not return a PDF"
+	case apperr.CodeUpstreamRejected:
+		return "the source rejected this PDF request (HTTP 406); use a verified repository copy if available"
+	case apperr.CodeCorrupted:
+		return "PDF structure or completeness check failed"
+	default:
+		return "could not retrieve a PDF from this source"
+	}
 }
 
 func (s *Service) registerSearchCandidates(works []domain.Work) {
@@ -231,7 +333,15 @@ func dedupeCandidates(in []domain.FullTextCandidate) []domain.FullTextCandidate 
 	seen := make(map[string]struct{}, len(in))
 	out := make([]domain.FullTextCandidate, 0, len(in))
 	for _, c := range in {
-		key := string(c.Provider) + "\x00" + c.URL + "\x00" + c.LandingPageURL
+		// Rank first: for identical anonymous URLs keep the best evidence,
+		// not a random registry entry. Authenticated grants stay provider-bound.
+		key := string(c.ResolvedArtifactKind()) + "\x00" + c.URL
+		if c.URL == "" {
+			key += c.LandingPageURL
+		}
+		if c.Auth != domain.AuthNone || len(c.RequiredAuth) != 0 {
+			key += "\x00" + string(c.Provider) + "\x00" + string(c.Auth)
+		}
 		if _, ok := seen[key]; ok {
 			continue
 		}

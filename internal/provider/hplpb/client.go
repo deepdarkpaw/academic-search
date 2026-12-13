@@ -110,7 +110,14 @@ func (c *Client) GetByDOI(ctx context.Context, rawDOI string) (domain.Work, erro
 		return domain.Work{}, apperr.New(apperr.CodeInvalidArgument, "invalid doi")
 	}
 
-	path := detailPathPrefix + url.PathEscape(doi)
+	// The DOI itself is case-insensitive, but the journal's article route
+	// recognizes the registered HPLPB prefix only in uppercase.
+	siteDOI := doi
+	registrant, suffix, _ := strings.Cut(doi, "/")
+	if rest, ok := strings.CutPrefix(suffix, "hplpb"); ok {
+		siteDOI = registrant + "/HPLPB" + rest
+	}
+	path := detailPathPrefix + url.PathEscape(siteDOI)
 	httpReq, err := c.newGetRequest(ctx, path)
 	if err != nil {
 		return domain.Work{}, apperr.Wrap(apperr.CodeProviderUnavailable, "hplpb detail request", err)

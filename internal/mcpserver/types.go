@@ -91,15 +91,16 @@ type PaperRef struct {
 // FindFullTextInput is the MCP input schema for find_fulltext.
 // Exactly one of Work or DOI must be provided.
 type FindFullTextInput struct {
-	Work *PaperRef `json:"work,omitempty"`
-	DOI  string    `json:"doi,omitempty"`
+	Work   *PaperRef `json:"work,omitempty"`
+	DOI    string    `json:"doi,omitempty"`
+	Verify bool      `json:"verify,omitempty"`
 }
 
 // DownloadPDFInput is the MCP input schema for download_pdf.
 type DownloadPDFInput struct {
-	WorkID    string                   `json:"work_id"`
-	Candidate domain.FullTextCandidate `json:"candidate"`
-	Filename  string                   `json:"filename,omitempty"`
+	WorkID    string                    `json:"work_id"`
+	Candidate *domain.FullTextCandidate `json:"candidate,omitempty"`
+	Filename  string                    `json:"filename,omitempty"`
 }
 
 // ResearchStartInput is the MCP input schema for research_start.

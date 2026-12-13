@@ -2,6 +2,7 @@ package ieee
 
 import (
 	"encoding/json"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -252,15 +253,22 @@ func mapAuthors(authors []ieeeAuthor) []domain.Author {
 }
 
 func mapFullText(pdfURL, htmlURL string, openAccess bool, rights domain.RightsStatus, retrievedAt time.Time) []domain.FullTextCandidate {
-	// Clear OA with PDF: official API PDF candidate.
+	// An Xplore web PDF is not an API endpoint. Never send the metadata
+	// API key to the website; only the API host may use it.
 	if openAccess && pdfURL != "" {
+		auth := domain.AuthNone
+		rights.Access = domain.AccessFreeToRead
+		if u, err := url.Parse(pdfURL); err == nil && u.Scheme == "https" && strings.EqualFold(u.Host, "ieeexploreapi.ieee.org") {
+			auth = domain.AuthAPIKey
+			rights.Access = domain.AccessOfficialAPI
+		}
 		return []domain.FullTextCandidate{{
 			Provider:       domain.ProviderIEEE,
 			URL:            pdfURL,
 			LandingPageURL: htmlURL,
 			Version:        domain.VersionPublished,
 			Rights:         rights,
-			Auth:           domain.AuthAPIKey,
+			Auth:           auth,
 			Confidence:     0.9,
 			MIMEType:       "application/pdf",
 		}}

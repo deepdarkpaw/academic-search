@@ -82,15 +82,6 @@ type failValidator struct{ err error }
 
 func (v failValidator) Validate(string) error { return v.err }
 
-func openFixture(t *testing.T) []byte {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "valid.pdf"))
-	if err != nil {
-		t.Fatalf("read fixture: %v", err)
-	}
-	return data
-}
-
 func testManager(t *testing.T, client *http.Client, repo Repository, validator Validator, maxBytes int64) *Manager {
 	t.Helper()
 	if maxBytes <= 0 {
@@ -139,7 +130,7 @@ func openCreds() access.Credentials {
 // ---- tests ----
 
 func TestDownload200Success(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
 		w.Header().Set("ETag", `"abc123"`)
@@ -173,7 +164,7 @@ func TestDownload200Success(t *testing.T) {
 }
 
 func TestSkipValidCompleted(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -201,7 +192,7 @@ func TestSkipValidCompleted(t *testing.T) {
 }
 
 func TestResume206(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	const etag = `"resume-etag"`
 	var sawRange atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -275,7 +266,7 @@ func TestResume206(t *testing.T) {
 }
 
 func TestIgnoredRange200Restart(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	const etag = `"full-etag"`
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +304,7 @@ func TestIgnoredRange200Restart(t *testing.T) {
 }
 
 func TestETagChangeRestart(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Range") != "" {
 			// Simulate changed object: 200 full with new etag (If-Range mismatch style),
@@ -360,7 +351,7 @@ func TestETagChangeRestart(t *testing.T) {
 }
 
 func TestBadContentRange(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Range") != "" {
 			w.Header().Set("Content-Type", "application/pdf")
@@ -398,7 +389,7 @@ func TestBadContentRange(t *testing.T) {
 }
 
 func Test416Complete(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(pdf)))
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
@@ -428,7 +419,7 @@ func Test416Complete(t *testing.T) {
 }
 
 func Test416Restart(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	var stage atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if stage.Load() == 0 && r.Header.Get("Range") != "" {
@@ -464,7 +455,7 @@ func Test416Restart(t *testing.T) {
 }
 
 func TestInterruptedBodyThenResume(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	const etag = `"int-etag"`
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -529,7 +520,7 @@ func TestInterruptedBodyThenResume(t *testing.T) {
 }
 
 func Test429RetryAfter(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
@@ -622,7 +613,7 @@ func TestFakeCorruptPDF(t *testing.T) {
 }
 
 func TestMaxSize(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
 		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(pdf)))
@@ -636,6 +627,22 @@ func TestMaxSize(t *testing.T) {
 	}
 	if apperr.CodeOf(err) != apperr.CodeInvalidArgument {
 		t.Fatalf("code=%s err=%v", apperr.CodeOf(err), err)
+	}
+}
+
+func TestDownloadTransferBudget(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	m, err := New(Config{Root: t.TempDir(), Concurrency: 1, MaxBytes: 1 << 20, Timeout: 80 * time.Millisecond, AllowPrivateNetworks: true}, srv.Client(), newMemRepo(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	rec, err := m.Download(t.Context(), "stalled", candidate(srv.URL), "stalled.pdf", openCreds())
+	if !errors.Is(err, context.DeadlineExceeded) || rec.Status != domain.DownloadFailed {
+		t.Fatalf("transfer budget did not stop stalled transfer: %+v %v", rec, err)
 	}
 }
 
@@ -752,7 +759,7 @@ func TestCredentialedRedirectCannotChangeHost(t *testing.T) {
 	}))
 	defer source.Close()
 
-	client := secureHTTPClient(source.Client(), true)
+	client := secureHTTPClient(source.Client(), networkPolicy{allowPrivate: true})
 	request, _ := http.NewRequest(http.MethodGet, source.URL, nil)
 	request = request.WithContext(context.WithValue(request.Context(), authBoundHostKey{}, request.URL.Host))
 	_, err := client.Do(request)
@@ -762,7 +769,7 @@ func TestCredentialedRedirectCannotChangeHost(t *testing.T) {
 }
 
 func TestConflictSameAndDifferent(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	other := append([]byte{}, pdf...)
 	// Change a non-critical trailing comment area if possible; else append after EOF is invalid.
 	// Build alternate valid-looking content with same magic/EOF for okValidator, different bytes.
@@ -867,7 +874,7 @@ func TestRecover(t *testing.T) {
 }
 
 func TestSubmitBoundedAndClose(t *testing.T) {
-	pdf := openFixture(t)
+	pdf := fixturePDF()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
 		_, _ = w.Write(pdf)

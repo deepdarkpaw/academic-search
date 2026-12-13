@@ -387,6 +387,27 @@ func TestIsOADoesNotImplyOpenLicense(t *testing.T) {
 	}
 }
 
+func TestRepositoryPDFBeyondBestLocationAndPerCopyRights(t *testing.T) {
+	var record openalexWork
+	if err := json.Unmarshal([]byte(`{
+		"primary_location":{"pdf_url":"https://journal.test/p.pdf","is_oa":false},
+		"best_oa_location":{"landing_page_url":"https://journal.test/p","is_oa":true,"license":"cc-by"},
+		"locations":[
+			{"pdf_url":"https://arxiv.org/pdf/1403.6180","is_oa":true,"version":"submittedVersion"},
+			{"pdf_url":"https://arxiv.org/pdf/1403.6180","is_oa":true},
+			{"landing_page_url":"https://index.test/", "is_oa":false}
+		],
+		"open_access":{"is_oa":true,"oa_url":"https://repo.test/Manuscript.pdf?download=1"}
+	}`), &record); err != nil {
+		t.Fatal(err)
+	}
+	c := mapWork(record, time.Now()).FullTextCandidates
+	if len(c) != 4 || c[0].Rights.Access != domain.AccessUnknown || c[1].ArtifactKind != domain.ArtifactLanding ||
+		c[2].Version != domain.VersionPreprint || c[2].Rights.Access != domain.AccessFreeToRead || c[3].URL != record.OpenAccess.OAURL {
+		t.Fatalf("candidates=%+v", c)
+	}
+}
+
 func TestCandidateDedupePrefersBestOA(t *testing.T) {
 	work := mapWork(openalexWork{
 		ID: "https://openalex.org/W3",

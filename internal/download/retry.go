@@ -50,7 +50,7 @@ func isRetriableError(err error) bool {
 		return true
 	case apperr.CodeAuthRequired, apperr.CodePaywalled, apperr.CodeCaptcha,
 		apperr.CodeBrowserVerificationRequired, apperr.CodeNotFound,
-		apperr.CodeNotPDF, apperr.CodePolicyDenied, apperr.CodeInvalidArgument,
+		apperr.CodeNotPDF, apperr.CodePolicyDenied, apperr.CodeSyntheticDNS, apperr.CodeUpstreamRejected, apperr.CodeInvalidArgument,
 		apperr.CodeCorrupted, apperr.CodeStorage:
 		return false
 	}

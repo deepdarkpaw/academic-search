@@ -108,13 +108,15 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Runtim
 	authorizer := access.NewHTTPAuthorizer(built.auth)
 	mgr, err := download.New(download.Config{
 		Root:        cfg.Paths.DownloadRoot,
+		DoHURL:      cfg.Download.DownloadResolverURL(),
+		Timeout:     cfg.Download.Timeout,
 		MaxBytes:    cfg.Download.MaxBytes,
 		Concurrency: cfg.Download.Concurrency,
 		MaxRetries:  4,
 		UserAgent:   userAgent,
 		Limiters:    limiters,
 		Authorizer:  authorizer,
-	}, nil, store, download.NewStrictPDFValidator())
+	}, nil, store, nil)
 	if err != nil {
 		return fail(fmt.Errorf("create download manager: %w", err))
 	}
@@ -139,6 +141,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Runtim
 		Cache:           store,
 		CacheTTL:        cfg.Cache.TTL,
 		Downloader:      mgr,
+		PDFResolver:     mgr,
 		Credentials:     built.credentials,
 		Statuses:        built.statuses,
 		Executor:        executor,
@@ -369,6 +372,7 @@ func registerProvider(
 			return disabledStatus(status, "constructor failed"), nil
 		}
 		out.searchers = append(out.searchers, client)
+		out.detailers = append(out.detailers, client)
 		out.arXiv = client
 
 	case domain.ProviderIEEE:
@@ -445,8 +449,8 @@ func registerProvider(
 			return disabledStatus(status, "constructor failed"), nil
 		}
 		out.searchers = append(out.searchers, client)
+		// FindFullText on this adapter repeats GetByDOI, including its candidates.
 		out.detailers = append(out.detailers, client)
-		out.finders = append(out.finders, client)
 
 	case domain.ProviderScienceDirect:
 		if secrets.apiKey == "" {
@@ -460,8 +464,8 @@ func registerProvider(
 			return disabledStatus(status, "constructor failed"), nil
 		}
 		out.searchers = append(out.searchers, client)
+		// FindFullText on this adapter repeats GetByDOI, including its candidates.
 		out.detailers = append(out.detailers, client)
-		out.finders = append(out.finders, client)
 
 	default:
 		status.Enabled = false

@@ -2,6 +2,16 @@
 *.md
 !README.md
 
+# Local-only workspaces, scratch files and versioned releases
+.*/
+.tmp/
+release/
+*.exe
+*.a
+*.o
+*.obj
+*.pdb
+
 # Agent / IDE / editor
 .pi-subagents/
 .claude/

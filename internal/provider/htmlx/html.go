@@ -46,6 +46,11 @@ func ParseMetadata(data []byte) (Metadata, error) {
 	if err != nil {
 		return nil, err
 	}
+	return DocumentMetadata(document), nil
+}
+
+// DocumentMetadata indexes metadata without parsing a document a second time.
+func DocumentMetadata(document *goquery.Document) Metadata {
 	metadata := make(Metadata)
 	document.Find("meta").Each(func(_ int, selection *goquery.Selection) {
 		key, ok := selection.Attr("name")
@@ -66,7 +71,7 @@ func ParseMetadata(data []byte) (Metadata, error) {
 		}
 		metadata[key] = append(metadata[key], value)
 	})
-	return metadata, nil
+	return metadata
 }
 
 // First returns the first non-empty value for the first matching key.

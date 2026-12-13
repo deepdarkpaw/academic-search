@@ -234,10 +234,10 @@ func TestListToolsAnnotationsAndSchemas(t *testing.T) {
 		openWorld   bool
 	}
 	wants := map[string]annWant{
-		"search_papers":  {title: "Search Papers", readOnly: true, destructive: false, idempotent: true, openWorld: true},
-		"get_paper":      {title: "Get Paper", readOnly: true, destructive: false, idempotent: true, openWorld: true},
-		"list_venues":    {title: "List Venues", readOnly: true, destructive: false, idempotent: true, openWorld: false},
-		"find_fulltext":  {title: "Find Full Text", readOnly: true, destructive: false, idempotent: true, openWorld: true},
+		"search_papers":     {title: "Search Papers", readOnly: true, destructive: false, idempotent: true, openWorld: true},
+		"get_paper":         {title: "Get Paper", readOnly: true, destructive: false, idempotent: true, openWorld: true},
+		"list_venues":       {title: "List Venues", readOnly: true, destructive: false, idempotent: true, openWorld: false},
+		"find_fulltext":     {title: "Find Full Text", readOnly: true, destructive: false, idempotent: true, openWorld: true},
 		"download_pdf":      {title: "Download PDF", readOnly: false, destructive: false, idempotent: true, openWorld: true},
 		"service_status":    {title: "Service Status", readOnly: true, destructive: false, idempotent: true, openWorld: false},
 		"research_start":    {title: "Start Research", readOnly: false, destructive: false, idempotent: true, openWorld: true},
@@ -446,6 +446,30 @@ func TestFindFullTextRequiresExactlyOneOfWorkOrDOI(t *testing.T) {
 	}
 	if byWork.Data == nil || len(byWork.Data.Candidates) == 0 {
 		t.Fatalf("expected server finder candidates: %+v", byWork.Data)
+	}
+}
+
+func TestColdWorkRefAndDownloadByIssuedID(t *testing.T) {
+	detailer := &fakeDetailer{name: domain.ProviderOpenAlex, fn: func(_ context.Context, doi string) (domain.Work, error) {
+		return domain.Work{DOI: doi, FullTextCandidates: []domain.FullTextCandidate{{
+			Provider: domain.ProviderOpenAlex, URL: "https://repo.test/a.pdf", Auth: domain.AuthNone,
+			Rights: domain.RightsStatus{Access: domain.AccessFreeToRead}, Version: domain.VersionAccepted,
+		}}}, nil
+	}}
+	c := startInProcess(t, baseService(t, app.Options{DOIResolvers: []provider.Detailer{detailer}}))
+	for _, ref := range []map[string]any{{"doi": "10.1000/a"}, {"id": "doi:10.1000/b"}} {
+		found := decodeStructured[app.FullTextOutput](t, callTool(t, c, "find_fulltext", map[string]any{"work": ref}))
+		if found.Error != nil || found.Data == nil || len(found.Data.Candidates) != 1 || found.Data.WorkID == "" {
+			t.Fatalf("cold lookup: %+v", found)
+		}
+		dl := decodeStructured[domain.DownloadRecord](t, callTool(t, c, "download_pdf", map[string]any{"work_id": found.Data.WorkID}))
+		if dl.Error != nil || dl.Data == nil || dl.Data.CandidateURL != found.Data.Candidates[0].URL {
+			t.Fatalf("issued download: %+v", dl)
+		}
+	}
+	missing := decodeStructured[domain.DownloadRecord](t, callTool(t, c, "download_pdf", map[string]any{"work_id": "10.1000/never-issued"}))
+	if missing.Error == nil || missing.Error.Code != apperr.CodeNotFound {
+		t.Fatalf("unissued work: %+v", missing)
 	}
 }
 

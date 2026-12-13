@@ -440,17 +440,7 @@ func cloneProviderRecord(r ProviderRecord) ProviderRecord {
 }
 
 func cloneFullTextCandidate(c FullTextCandidate) FullTextCandidate {
-	out := FullTextCandidate{
-		Provider:       c.Provider,
-		URL:            c.URL,
-		LandingPageURL: c.LandingPageURL,
-		Version:        c.Version,
-		Rights:         c.Rights,
-		Auth:           c.Auth,
-		ArtifactKind:   c.ArtifactKind,
-		Confidence:     c.Confidence,
-		MIMEType:       c.MIMEType,
-	}
+	out := c
 	if len(c.RequiredAuth) > 0 {
 		out.RequiredAuth = append([]AuthRequirement(nil), c.RequiredAuth...)
 	}

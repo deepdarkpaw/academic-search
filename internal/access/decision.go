@@ -78,7 +78,7 @@ func Evaluate(candidate domain.FullTextCandidate, creds Credentials) Decision {
 		return Decision{Allowed: true}
 	case domain.AccessSubscription:
 		// Subscription content requires non-none auth that is available.
-		if candidate.Auth == domain.AuthNone {
+		if !candidate.RequiresCredentials() {
 			return Decision{
 				Allowed: false,
 				Code:    apperr.CodePolicyDenied,

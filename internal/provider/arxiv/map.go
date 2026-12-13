@@ -152,6 +152,9 @@ func mapPDFCandidate(links []atomLink, landing string, rights domain.RightsStatu
 		if !isOfficialPDFLink(link) {
 			continue
 		}
+		if strings.HasPrefix(href, "http://arxiv.org/") {
+			href = "https://" + strings.TrimPrefix(href, "http://")
+		}
 		return domain.FullTextCandidate{
 			Provider:       domain.ProviderArXiv,
 			URL:            href,

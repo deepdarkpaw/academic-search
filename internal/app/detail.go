@@ -7,6 +7,7 @@ import (
 
 	"academic-search/internal/apperr"
 	"academic-search/internal/domain"
+	"academic-search/internal/provider"
 )
 
 // GetPaper resolves exactly one identifier into a normalized Work.
@@ -60,63 +61,77 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 }
 
 func (s *Service) getByDOI(ctx context.Context, doi string) (domain.Work, error) {
-	if len(s.doiResolvers) == 0 {
-		return domain.Work{}, apperr.New(apperr.CodeProviderUnavailable, "no doi resolvers configured")
-	}
-
-	type result struct {
-		work domain.Work
-		err  error
-	}
-	results := make([]result, len(s.doiResolvers))
-	var wg sync.WaitGroup
-	for i, r := range s.doiResolvers {
-		wg.Add(1)
-		go func(i int, r interface {
-			Name() domain.Provider
-			GetByDOI(context.Context, string) (domain.Work, error)
-		}) {
-			defer wg.Done()
-			w, err := r.GetByDOI(ctx, doi)
-			results[i] = result{work: w, err: err}
-		}(i, r)
-	}
-	wg.Wait()
-
-	successes := make([]domain.Work, 0, len(results))
-	var lastErr error
-	var lastCode apperr.Code
-	foundNotFound := false
-	for _, res := range results {
-		if res.err != nil {
-			lastErr = res.err
-			lastCode = apperr.CodeOf(res.err)
-			if lastCode == apperr.CodeNotFound {
-				foundNotFound = true
+	works, failures := s.resolveDOI(ctx, doi, nil)
+	if len(works) == 0 {
+		if len(failures) == 0 {
+			return domain.Work{}, apperr.New(apperr.CodeProviderUnavailable, "no applicable DOI resolver")
+		}
+		for _, f := range failures {
+			if f.Code != apperr.CodeNotFound {
+				return domain.Work{}, apperr.New(f.Code, "DOI resolution failed")
 			}
-			continue
 		}
-		s.resolveWorkVenue(&res.work)
-		successes = append(successes, res.work)
-	}
-	if len(successes) == 0 {
-		if lastErr == nil {
-			return domain.Work{}, apperr.New(apperr.CodeNotFound, "paper not found")
-		}
-		// Prefer not_found when that was the last/stable code; otherwise map generically.
-		if foundNotFound {
-			return domain.Work{}, apperr.New(apperr.CodeNotFound, "paper not found")
-		}
-		return domain.Work{}, apperr.New(lastCode, "doi resolution failed")
-	}
-
-	merged := domain.MergeWorks(successes)
-	if len(merged) == 0 {
 		return domain.Work{}, apperr.New(apperr.CodeNotFound, "paper not found")
 	}
-	work := cloneWork(merged[0])
+	work := domain.MergeWorks(works)[0]
 	s.registerWorkCandidates(work)
 	return work, nil
+}
+
+// resolveDOI is shared by metadata and full-text lookups. A search result from
+// a journal-specific site is not proof that it matches the requested DOI.
+func (s *Service) resolveDOI(ctx context.Context, doi string, skip map[domain.Provider]bool) ([]domain.Work, []ProviderFailure) {
+	var resolvers []provider.Detailer
+	for _, r := range s.doiResolvers {
+		if !skip[r.Name()] && handlesDOI(r.Name(), doi) {
+			resolvers = append(resolvers, r)
+		}
+	}
+	works := make([]domain.Work, len(resolvers))
+	errs := make([]error, len(resolvers))
+	var wg sync.WaitGroup
+	for i, r := range resolvers {
+		wg.Go(func() {
+			errs[i] = s.executor.Run(ctx, r.Name(), func(ctx context.Context) error {
+				var err error
+				works[i], err = r.GetByDOI(ctx, doi)
+				return err
+			})
+		})
+	}
+	wg.Wait()
+	var failures []ProviderFailure
+	matched := works[:0]
+	for i, work := range works {
+		err := errs[i]
+		if normalized, ok := domain.NormalizeDOI(work.DOI); err == nil && (!ok || normalized != doi) {
+			err = apperr.New(apperr.CodeNotFound, "no exact DOI match")
+		}
+		if err != nil {
+			failures = append(failures, providerFailure(resolvers[i].Name(), "get_paper", err, "provider DOI lookup failed"))
+			continue
+		}
+		s.resolveWorkVenue(&work)
+		matched = append(matched, work)
+	}
+	return matched, failures
+}
+
+func handlesDOI(name domain.Provider, doi string) bool {
+	switch name {
+	case domain.ProviderArXiv:
+		return strings.HasPrefix(doi, "10.48550/arxiv.")
+	case domain.ProviderCrossref:
+		return !strings.HasPrefix(doi, "10.48550/arxiv.") // arXiv DOIs are registered with DataCite.
+	case domain.ProviderCambridge:
+		return strings.HasPrefix(doi, "10.1017/")
+	case domain.ProviderHPLPB:
+		return strings.HasPrefix(doi, "10.11884/") || strings.HasPrefix(doi, "10.3788/hplpb")
+	case domain.ProviderSciEngine:
+		return strings.HasPrefix(doi, "10.3788/irla")
+	default:
+		return true
+	}
 }
 
 func normalizeIdentifier(id Identifier) (kind, value string, err error) {

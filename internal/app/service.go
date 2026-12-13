@@ -69,6 +69,7 @@ type Identifier struct {
 
 // FullTextOutput is ranked full-text candidates plus optional partial failures.
 type FullTextOutput struct {
+	WorkID     string                     `json:"work_id"`
 	Candidates []domain.FullTextCandidate `json:"candidates"`
 	Failures   []ProviderFailure          `json:"failures,omitempty"`
 }
@@ -103,6 +104,11 @@ type Cache interface {
 	PutCache(context.Context, string, domain.Provider, []byte, time.Duration) error
 }
 
+// PDFResolver checks an upstream link or article landing page anonymously.
+type PDFResolver interface {
+	ResolvePublicPDF(context.Context, string, domain.FullTextCandidate) (domain.FullTextCandidate, error)
+}
+
 // Downloader fetches a full-text candidate into a download record.
 type Downloader interface {
 	Download(context.Context, string, domain.FullTextCandidate, string, access.Credentials) (domain.DownloadRecord, error)
@@ -134,6 +140,7 @@ type Options struct {
 	Cache           Cache
 	CacheTTL        time.Duration
 	Downloader      Downloader
+	PDFResolver     PDFResolver
 	Credentials     access.Credentials
 	Statuses        []ProviderStatus
 	Executor        *provider.Executor
@@ -155,6 +162,7 @@ type Service struct {
 	cacheTTL        time.Duration
 	cursors         searchCursors
 	downloader      Downloader
+	pdfResolver     PDFResolver
 	credentials     access.Credentials
 	statuses        []ProviderStatus
 	executor        *provider.Executor
@@ -244,6 +252,7 @@ func New(opts Options) (*Service, error) {
 		cache:           opts.Cache,
 		cacheTTL:        ttl,
 		downloader:      opts.Downloader,
+		pdfResolver:     opts.PDFResolver,
 		credentials:     cloneCredentials(opts.Credentials),
 		statuses:        cloneStatuses(opts.Statuses),
 		executor:        opts.Executor,
