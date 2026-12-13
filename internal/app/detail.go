@@ -31,6 +31,7 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 		if err != nil {
 			return domain.Work{}, mapDetailError(err, "openalex detail failed")
 		}
+		s.resolveWorkVenue(&work)
 		s.registerWorkCandidates(work)
 		return cloneWork(work), nil
 	case "ieee":
@@ -95,6 +96,7 @@ func (s *Service) getByDOI(ctx context.Context, doi string) (domain.Work, error)
 			}
 			continue
 		}
+		s.resolveWorkVenue(&res.work)
 		successes = append(successes, res.work)
 	}
 	if len(successes) == 0 {

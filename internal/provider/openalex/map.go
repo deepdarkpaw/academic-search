@@ -103,6 +103,9 @@ func mapWork(item openalexWork, retrievedAt time.Time) domain.Work {
 		Provenance:      map[string][]domain.FieldSource{},
 	}
 
+	if loc := item.PrimaryLocation; loc != nil && loc.Source != nil {
+		work.VenueISSNs = loc.Source.ISSN
+	}
 	if doiOK {
 		work.DOI = doi
 		work.ID = "doi:" + doi

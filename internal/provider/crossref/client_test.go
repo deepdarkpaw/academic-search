@@ -60,7 +60,7 @@ func TestSearchBuildsQueryFiltersMailtoAndCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.NextCursor != "CURSOR-NEXT" {
+	if page.NextCursor != "" {
 		t.Fatalf("NextCursor = %q", page.NextCursor)
 	}
 	if got == nil {
@@ -85,7 +85,7 @@ func TestSearchBuildsQueryFiltersMailtoAndCursor(t *testing.T) {
 	if q.Get("mailto") != "polite@example.com" {
 		t.Fatalf("mailto = %q", q.Get("mailto"))
 	}
-	wantFilter := "issn:0146-9592,issn:2327-9125,issn:0146-9592,from-pub-date:2019-01-01,until-pub-date:2021-12-31,has-full-text:true"
+	wantFilter := "issn:0146-9592,issn:2327-9125,issn:0146-9592,from-pub-date:2019-01-01,until-pub-date:2021-12-31,has-license:true"
 	if q.Get("filter") != wantFilter {
 		t.Fatalf("filter = %q, want %q", q.Get("filter"), wantFilter)
 	}
@@ -210,7 +210,7 @@ func TestSearchMapsWorkFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.NextCursor != "n1" || len(page.Works) != 1 {
+	if page.NextCursor != "" || len(page.Works) != 1 {
 		t.Fatalf("page = %+v", page)
 	}
 	work := page.Works[0]
@@ -466,6 +466,30 @@ func TestCommercialLicenseDoesNotImplyOpenAccess(t *testing.T) {
 	}
 	if len(work.FullTextCandidates) != 1 || work.FullTextCandidates[0].Rights.Access != domain.AccessUnknown {
 		t.Fatalf("candidate rights = %#v", work.FullTextCandidates)
+	}
+}
+
+func TestSearchSortAndAccessEvidence(t *testing.T) {
+	for mode, sort := range map[string]string{"relevance": "score", "year": "published", "citations": "is-referenced-by-count"} {
+		t.Run(mode, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if q.Get("sort") != sort || q.Get("order") != "desc" {
+					t.Errorf("sort: %v", q)
+				}
+				_, _ = io.WriteString(w, `{"message":{"items":[
+					{"DOI":"10.1000/tdm","license":[{"URL":"https://publisher.org/terms"}]},
+					{"DOI":"10.1364/oa","license":[{"URL":"https://doi.org/10.1364/OA_License_v1#VOR-OA"}]},
+					{"DOI":"10.1000/cc","license":[{"URL":"https://publisher.org/terms"},{"URL":"https://creativecommons.org/licenses/by/4.0"}]}
+				],"next-cursor":"more"}}`)
+			}))
+			defer server.Close()
+			client, _ := New(server.URL, server.Client(), "", "")
+			page, err := client.Search(t.Context(), provider.SearchRequest{Query: "light", Sort: mode, OpenAccessOnly: true, Limit: 3})
+			if err != nil || page.Scanned != 3 || len(page.Works) != 2 || page.NextCursor != "more" || page.Works[0].ProviderRecords[0].Rights.Access != domain.AccessFreeToRead {
+				t.Fatalf("page=%+v err=%v", page, err)
+			}
+		})
 	}
 }
 

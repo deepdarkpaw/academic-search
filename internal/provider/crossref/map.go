@@ -1,6 +1,7 @@
 package crossref
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type detailResponse struct {
 
 type crossrefWork struct {
 	DOI                 string            `json:"DOI"`
+	ISSNs               []string          `json:"ISSN"`
 	URL                 string            `json:"URL"`
 	Title               []string          `json:"title"`
 	Author              []crossrefAuthor  `json:"author"`
@@ -84,6 +86,7 @@ func mapWork(item crossrefWork, retrievedAt time.Time) domain.Work {
 
 	work := domain.Work{
 		Title:           title,
+		VenueISSNs:      item.ISSNs,
 		Authors:         authors,
 		Abstract:        abstract,
 		Year:            year,
@@ -221,12 +224,17 @@ func firstNonEmpty(values []string) string {
 }
 
 func firstLicenseURL(licenses []crossrefLicense) string {
+	var first string
 	for _, lic := range licenses {
-		if u := strings.TrimSpace(lic.URL); u != "" {
+		u := strings.TrimSpace(lic.URL)
+		if first == "" {
+			first = u
+		}
+		if rightsFromLicenseURL(u, time.Time{}).Access != domain.AccessUnknown {
 			return u
 		}
 	}
-	return ""
+	return first
 }
 
 func rightsFromLicenseURL(licenseURL string, retrievedAt time.Time) domain.RightsStatus {
@@ -237,10 +245,20 @@ func rightsFromLicenseURL(licenseURL string, retrievedAt time.Time) domain.Right
 	}
 	rights.LicenseURL = licenseURL
 	rights.VerifiedAt = retrievedAt
-	lower := strings.ToLower(licenseURL)
-	if strings.Contains(lower, "creativecommons.org/licenses/") ||
-		strings.Contains(lower, "creativecommons.org/publicdomain/") {
-		rights.Access = domain.AccessOpenLicense
+	u, err := url.Parse(strings.ToLower(licenseURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return rights
+	}
+	switch u.Hostname() {
+	case "creativecommons.org", "www.creativecommons.org":
+		if strings.HasPrefix(u.Path, "/licenses/") || strings.HasPrefix(u.Path, "/publicdomain/") {
+			rights.Access = domain.AccessOpenLicense
+		}
+	case "doi.org", "dx.doi.org":
+		if u.Path == "/10.1364/oa_license_v1" {
+			rights.Access = domain.AccessFreeToRead
+			rights.Evidence = "Optica OA license"
+		}
 	}
 	return rights
 }

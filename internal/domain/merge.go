@@ -78,32 +78,55 @@ func MergeWork(primary, incoming Work) Work {
 // MergeWorks groups works that SameWork considers identical and merges each group.
 // Groups are emitted in first-seen order of their primary member.
 func MergeWorks(works []Work) []Work {
+	merged, _ := MergeWorkGroups(works)
+	return merged
+}
+
+// MergeWorkGroups also returns the merged index of each input, so ranking and
+// pagination can retain each source's contribution without duplicating SameWork.
+func MergeWorkGroups(works []Work) ([]Work, []int) {
 	if len(works) == 0 {
-		return nil
+		return nil, nil
 	}
-	type group struct {
-		merged Work
-	}
-	groups := make([]group, 0, len(works))
-	for _, w := range works {
-		matched := false
-		for i := range groups {
-			if SameWork(groups[i].merged, w) {
-				groups[i].merged = MergeWork(groups[i].merged, w)
-				matched = true
-				break
+	groups := make([]Work, 0, len(works))
+	indices := make([]int, len(works))
+	byDOI := make(map[string]int)
+	var withoutDOI []int
+	for i, w := range works {
+		doi, valid := NormalizeDOI(w.DOI)
+		index, matched := byDOI[doi]
+		if !valid {
+			for j := range groups {
+				if SameWork(groups[j], w) {
+					index, matched = j, true
+					break
+				}
+			}
+		} else if !matched {
+			// Different valid DOIs cannot match, but an external ID may join
+			// an earlier record that had no DOI.
+			for _, j := range withoutDOI {
+				if SameWork(groups[j], w) {
+					index, matched = j, true
+					break
+				}
 			}
 		}
-		if !matched {
-			// Deep-copy standalone members so callers cannot mutate stored state.
-			groups = append(groups, group{merged: MergeWork(w, Work{})})
+		if matched {
+			groups[index] = MergeWork(groups[index], w)
+		} else {
+			index = len(groups)
+			groups = append(groups, MergeWork(w, Work{}))
+			if !valid {
+				withoutDOI = append(withoutDOI, index)
+			}
 		}
+		if valid {
+			byDOI[doi] = index
+		}
+		indices[i] = index
 	}
-	out := make([]Work, len(groups))
-	for i, g := range groups {
-		out[i] = g.merged
-	}
-	return out
+	return groups, indices
 }
 
 func shareExternalID(a, b map[Provider]string) bool {

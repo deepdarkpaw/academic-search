@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -362,22 +360,8 @@ func TestSearchCursorRoundtripAndMalformed(t *testing.T) {
 	if page1.NextCursor == "" {
 		t.Fatal("expected next cursor")
 	}
-	// Opaque cursor roundtrip.
-	raw, err := base64.RawURLEncoding.DecodeString(page1.NextCursor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var envelope struct {
-		Version string `json:"v"`
-		Jobs    map[string]struct {
-			Next string `json:"n"`
-		} `json:"j"`
-	}
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		t.Fatal(err)
-	}
-	if envelope.Version != searchCursorVersion || envelope.Jobs["crossref"].Next != "page2" {
-		t.Fatalf("cursor = %#v", envelope)
+	if !strings.HasPrefix(page1.NextCursor, searchCursorVersion+".") || strings.Contains(page1.NextCursor, "page2") {
+		t.Fatalf("expected an opaque versioned cursor: %q", page1.NextCursor)
 	}
 	page2, err := svc.Search(context.Background(), SearchInput{Query: "q", Cursor: page1.NextCursor})
 	if err != nil {
@@ -386,8 +370,7 @@ func TestSearchCursorRoundtripAndMalformed(t *testing.T) {
 	if len(page2.Works) != 1 || page2.Works[0].Title != "p2" {
 		t.Fatalf("page2 = %#v", page2.Works)
 	}
-	// Malformed JSON after base64.
-	bad := base64.RawURLEncoding.EncodeToString([]byte("{not-json"))
+	bad := page1.NextCursor + "forged"
 	if _, err := svc.Search(context.Background(), SearchInput{Query: "q", Cursor: bad}); err == nil {
 		t.Fatal("expected malformed cursor error")
 	}
@@ -884,25 +867,36 @@ func TestSearchSourceNotConfigured(t *testing.T) {
 	}
 }
 
-func TestEncodeDecodeCursorDeterministic(t *testing.T) {
-	a := encodeSearchCursor("h", map[string]jobCursor{"b": {Next: "2"}, "a": {Next: "1"}})
-	b := encodeSearchCursor("h", map[string]jobCursor{"a": {Next: "1"}, "b": {Next: "2"}})
-	if a == "" {
-		t.Fatal("empty cursor")
-	}
-	ma, err := decodeSearchCursor(a, "h")
+func TestCursorBoundedAndQueryBound(t *testing.T) {
+	in := normalizedSearch{Query: "one"}
+	var cursors searchCursors
+	token, err := cursors.save(requestFingerprint(in), []byte(`{"Jobs":{"a":{"Next":"1"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mb, err := decodeSearchCursor(b, "h")
-	if err != nil {
-		t.Fatal(err)
+	in.Cursor = token
+	for range 2 {
+		state, err := cursors.load(in)
+		if err != nil || state.Jobs["a"].Next != "1" {
+			t.Fatalf("replay: %+v %v", state, err)
+		}
+		delete(state.Jobs, "a")
 	}
-	if ma["a"].Next != "1" || mb["b"].Next != "2" {
-		t.Fatalf("%#v %#v", ma, mb)
+	in.Query = "other"
+	if _, err := cursors.load(in); apperr.CodeOf(err) != apperr.CodeInvalidCursor {
+		t.Fatalf("expected query mismatch: %v", err)
 	}
-	if _, err := decodeSearchCursor(a, "other"); err == nil {
-		t.Fatal("expected hash mismatch")
+	entry := cursors.entries[token]
+	entry.expires = time.Now().Add(-time.Second)
+	cursors.entries[token] = entry
+	for range maxCursorCount {
+		_, _ = cursors.save("other", []byte(`{}`))
+	}
+	if len(cursors.entries) != maxCursorCount || cursors.bytes != maxCursorCount*2 {
+		t.Fatalf("unbounded cursor storage: %d entries %d bytes", len(cursors.entries), cursors.bytes)
+	}
+	if _, err := cursors.load(in); apperr.CodeOf(err) != apperr.CodeCursorResetRequired {
+		t.Fatalf("expected reset for evicted state: %v", err)
 	}
 }
 

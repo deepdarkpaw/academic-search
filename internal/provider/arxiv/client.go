@@ -76,7 +76,11 @@ func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provid
 	query.Set("search_query", buildSearchQuery(req))
 	query.Set("start", strconv.Itoa(start))
 	query.Set("max_results", strconv.Itoa(maxResults))
-	query.Set("sortBy", "submittedDate")
+	if req.Sort == "year" {
+		query.Set("sortBy", "submittedDate")
+	} else {
+		query.Set("sortBy", "relevance")
+	}
 	query.Set("sortOrder", "descending")
 
 	httpReq, err := c.newRequest(ctx, "/api/query", query)
@@ -215,8 +219,16 @@ func rejectTrailingXML(decoder *xml.Decoder) error {
 func buildSearchQuery(req provider.SearchRequest) string {
 	parts := make([]string, 0, 2+len(req.Authors))
 
-	if q := strings.TrimSpace(req.Query); q != "" {
-		parts = append(parts, `all:"`+escapeTerm(q)+`"`)
+	// Only user-quoted spans are phrases. Requiring a literal match on a
+	// complete natural-language query eliminated otherwise relevant papers.
+	for i, span := range strings.Split(req.Query, `"`) {
+		terms := strings.Fields(span)
+		if i%2 == 1 && len(terms) > 0 {
+			terms = []string{strings.Join(terms, " ")}
+		}
+		for _, term := range terms {
+			parts = append(parts, `all:"`+escapeTerm(term)+`"`)
+		}
 	}
 	for _, author := range req.Authors {
 		if a := strings.TrimSpace(author); a != "" {

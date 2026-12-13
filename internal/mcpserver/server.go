@@ -45,7 +45,7 @@ func registerTools(s *server.MCPServer, h *handlers) {
 	s.AddTool(
 		mcp.NewTool(
 			"search_papers",
-			mcp.WithDescription("Search scholarly papers across configured providers"),
+			mcp.WithDescription("Search papers by query, venues or authors. Sort: relevance (default), year or citations. Repeat the same filters with next_cursor to continue. Open access does not guarantee a PDF."),
 			mcp.WithInputSchema[SearchPapersInput](),
 			mcp.WithOutputSchema[ToolResult[SearchPapersOutput]](),
 			mcp.WithToolAnnotation(mcp.ToolAnnotation{

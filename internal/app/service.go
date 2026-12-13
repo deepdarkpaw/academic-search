@@ -153,6 +153,7 @@ type Service struct {
 	arXiv           ArXivGetter
 	cache           Cache
 	cacheTTL        time.Duration
+	cursors         searchCursors
 	downloader      Downloader
 	credentials     access.Credentials
 	statuses        []ProviderStatus

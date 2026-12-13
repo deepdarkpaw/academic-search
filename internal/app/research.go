@@ -18,7 +18,7 @@ import (
 	"academic-search/internal/storage"
 )
 
-const researchPlannerVersion = "research-v2"
+const researchPlannerVersion = "research-v3"
 
 const (
 	researchStateCreated   = "created"
@@ -506,6 +506,7 @@ func (s *Service) searchResearchJob(ctx context.Context, searcher provider.Searc
 		FromYear:       job.FromYear,
 		ToYear:         job.ToYear,
 		OpenAccessOnly: req.OpenAccessOnly,
+		Sort:           req.Sort,
 		Limit:          limit,
 		Cursor:         job.NextCursor,
 	}
@@ -521,6 +522,9 @@ func (s *Service) searchResearchJob(ctx context.Context, searcher provider.Searc
 		}
 		return run(ctx)
 	}()
+	for i := range page.Works {
+		s.resolveWorkVenue(&page.Works[i])
+	}
 	return page, err
 }
 

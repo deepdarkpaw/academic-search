@@ -5,6 +5,19 @@ import (
 	"academic-search/internal/domain"
 )
 
+// resolveWorkVenue turns provider metadata into a catalog ID before merging.
+func (s *Service) resolveWorkVenue(work *domain.Work) {
+	if work.VenueID == "" {
+		for _, issn := range work.VenueISSNs {
+			if v, ok := s.venues.Resolve(issn); ok {
+				work.VenueID = v.ID
+				break
+			}
+		}
+	}
+	work.VenueISSNs = nil
+}
+
 // venueScope is one upstream journal filter with its independent paging key.
 type venueScope struct {
 	key   string

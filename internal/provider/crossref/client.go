@@ -50,6 +50,20 @@ func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provid
 	if len(req.Authors) > 0 {
 		query.Set("query.author", strings.Join(req.Authors, " "))
 	}
+	// Crossref's cursor defaults can return date-ordered matches even for text queries.
+	switch req.Sort {
+	case "year":
+		query.Set("sort", "published")
+	case "citations":
+		query.Set("sort", "is-referenced-by-count")
+	default:
+		if query.Has("query") || query.Has("query.author") {
+			query.Set("sort", "score")
+		}
+	}
+	if query.Has("sort") {
+		query.Set("order", "desc")
+	}
 	query.Set("rows", strconv.Itoa(clampRows(req.Limit)))
 	cursor := strings.TrimSpace(req.Cursor)
 	if cursor == "" {
@@ -74,12 +88,19 @@ func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provid
 	retrievedAt := time.Now().UTC()
 	works := make([]domain.Work, 0, len(payload.Message.Items))
 	for _, item := range payload.Message.Items {
-		works = append(works, mapWork(item, retrievedAt))
+		work := mapWork(item, retrievedAt)
+		// A Crossref full-text link can be commercial TDM or similarity checking.
+		if req.OpenAccessOnly && work.ProviderRecords[0].Rights.Access == domain.AccessUnknown {
+			continue
+		}
+		works = append(works, work)
 	}
-	return provider.SearchPage{
-		Works:      works,
-		NextCursor: payload.Message.NextCursor,
-	}, nil
+	scanned := len(payload.Message.Items)
+	next := payload.Message.NextCursor
+	if scanned < clampRows(req.Limit) || next == cursor {
+		next = ""
+	}
+	return provider.SearchPage{Works: works, NextCursor: next, Scanned: scanned}, nil
 }
 
 // GetByDOI fetches one work by DOI from Crossref /works/{doi}.
@@ -136,7 +157,7 @@ func buildFilter(req provider.SearchRequest) string {
 		parts = append(parts, fmt.Sprintf("until-pub-date:%04d-12-31", req.ToYear))
 	}
 	if req.OpenAccessOnly {
-		parts = append(parts, "has-full-text:true")
+		parts = append(parts, "has-license:true")
 	}
 	return strings.Join(parts, ",")
 }

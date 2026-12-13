@@ -44,8 +44,14 @@ func (c *Client) Name() domain.Provider {
 // Search queries OpenAlex /works with provider-neutral filters.
 func (c *Client) Search(ctx context.Context, req provider.SearchRequest) (provider.SearchPage, error) {
 	query := url.Values{}
-	if search := buildSearchText(req.Query, req.Authors); search != "" {
+	if search := strings.TrimSpace(req.Query); search != "" {
 		query.Set("search", search)
+	}
+	switch req.Sort {
+	case "year":
+		query.Set("sort", "publication_date:desc")
+	case "citations":
+		query.Set("sort", "cited_by_count:desc")
 	}
 	query.Set("per-page", strconv.Itoa(clampPerPage(req.Limit)))
 	cursor := strings.TrimSpace(req.Cursor)
@@ -137,21 +143,19 @@ func clampPerPage(limit int) int {
 	return limit
 }
 
-func buildSearchText(query string, authors []string) string {
-	parts := make([]string, 0, 1+len(authors))
-	if q := strings.TrimSpace(query); q != "" {
-		parts = append(parts, q)
-	}
-	for _, author := range authors {
-		if a := strings.TrimSpace(author); a != "" {
-			parts = append(parts, a)
+func buildFilter(req provider.SearchRequest) string {
+	parts := make([]string, 0, 5)
+	var names []string
+	for _, author := range req.Authors {
+		// Commas and pipes delimit OpenAlex filters, not author name parts.
+		name := strings.NewReplacer(",", " ", "|", " ", `"`, " ").Replace(author)
+		if name = strings.Join(strings.Fields(name), " "); name != "" {
+			names = append(names, name)
 		}
 	}
-	return strings.Join(parts, " ")
-}
-
-func buildFilter(req provider.SearchRequest) string {
-	parts := make([]string, 0, 4)
+	if len(names) > 0 {
+		parts = append(parts, "raw_author_name.search:"+strings.Join(names, " AND "))
+	}
 
 	issns := make([]string, 0, len(req.VenueISSNs))
 	for _, raw := range req.VenueISSNs {

@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"sort"
 	"strings"
@@ -25,38 +23,62 @@ func (s *Service) Search(ctx context.Context, in SearchInput) (SearchOutput, err
 		return SearchOutput{}, err
 	}
 
-	// Optional cache lookup (only successful full pages are stored).
-	cacheKey := ""
-	if s.cache != nil {
-		cacheKey = searchCacheKey(normalized)
-		if raw, ok, cerr := s.cache.GetCache(ctx, cacheKey); cerr == nil && ok {
-			var cached SearchOutput
-			if json.Unmarshal(raw, &cached) == nil && len(cached.Failures) == 0 {
-				s.registerSearchCandidates(cached.Works)
-				return cloneSearchOutput(cached), nil
-			}
-		}
-		// Cache infrastructure failures are ignored for the search path.
-	}
-
-	jobs, err := s.buildSearchJobs(normalized, resolved)
+	state, err := s.cursors.load(normalized)
 	if err != nil {
 		return SearchOutput{}, err
 	}
-	if len(jobs) == 0 {
-		return SearchOutput{}, apperr.New(apperr.CodeInvalidArgument, "no search jobs could be built for the request")
-	}
-
-	results := s.runSearchJobs(ctx, jobs)
-	out := s.mergeSearchResults(normalized, jobs, results)
-	s.registerSearchCandidates(out.Works)
-
-	if s.cache != nil && cacheKey != "" && len(out.Failures) == 0 {
-		if raw, merr := json.Marshal(out); merr == nil {
-			_ = s.cache.PutCache(ctx, cacheKey, domain.Provider(cacheProviderKey), raw, s.cacheTTL)
+	fingerprint := requestFingerprint(normalized)
+	cacheKey := "search:" + searchCursorVersion + ":" + fingerprint
+	// Cache a first page with its continuation, never a process-local token.
+	if s.cache != nil && normalized.Cursor == "" {
+		if raw, ok, err := s.cache.GetCache(ctx, cacheKey); err == nil && ok {
+			var cached searchSnapshot
+			if json.Unmarshal(raw, &cached) == nil {
+				return s.issueSearchPage(fingerprint, cached)
+			}
 		}
 	}
-	return cloneSearchOutput(out), nil
+
+	jobs := s.buildSearchJobs(normalized, resolved, state)
+	if len(jobs) == 0 && len(state.Pending) == 0 {
+		return SearchOutput{}, apperr.New(apperr.CodeInvalidArgument, "no search jobs could be built for the request")
+	}
+	results := s.runSearchJobs(ctx, jobs)
+	page := state.merge(normalized, results)
+	snapshot := searchSnapshot{Output: page}
+	if state.hasMore() {
+		snapshot.More, err = json.Marshal(state)
+		if err != nil {
+			return SearchOutput{}, apperr.Wrap(apperr.CodeInternal, "serialize search state", err)
+		}
+	}
+	if s.cache != nil && normalized.Cursor == "" && len(page.Failures) == 0 {
+		ttl := s.cacheTTL
+		if len(snapshot.More) > 0 {
+			ttl = min(ttl, searchCursorTTL)
+		}
+		if raw, err := json.Marshal(snapshot); err == nil {
+			_ = s.cache.PutCache(ctx, cacheKey, domain.Provider(cacheProviderKey), raw, ttl)
+		}
+	}
+	return s.issueSearchPage(fingerprint, snapshot)
+}
+
+type searchSnapshot struct {
+	Output SearchOutput
+	More   json.RawMessage `json:"more,omitempty"`
+}
+
+func (s *Service) issueSearchPage(query string, page searchSnapshot) (SearchOutput, error) {
+	if len(page.More) != 0 {
+		token, err := s.cursors.save(query, page.More)
+		if err != nil {
+			return SearchOutput{}, err
+		}
+		page.Output.NextCursor = token
+	}
+	s.registerSearchCandidates(page.Output.Works)
+	return cloneSearchOutput(page.Output), nil
 }
 
 type normalizedSearch struct {
@@ -70,8 +92,6 @@ type normalizedSearch struct {
 	Sort           string
 	Limit          int
 	Cursor         string
-	// decoded cursors keyed by job key
-	cursors map[string]jobCursor
 }
 
 type resolvedVenue struct {
@@ -147,11 +167,6 @@ func (s *Service) normalizeSearchInput(in SearchInput) (normalizedSearch, []reso
 		Limit:          limit,
 		Cursor:         strings.TrimSpace(in.Cursor),
 	}
-	cursors, err := decodeSearchCursor(in.Cursor, requestFingerprint(n))
-	if err != nil {
-		return normalizedSearch{}, nil, err
-	}
-	n.cursors = cursors
 	return n, resolved, nil
 }
 
@@ -187,7 +202,11 @@ func (s *Service) resolveSources(requested []domain.Provider) ([]domain.Provider
 	return out, nil
 }
 
-func (s *Service) buildSearchJobs(in normalizedSearch, resolved []resolvedVenue) ([]searchJob, error) {
+func (s *Service) buildSearchJobs(in normalizedSearch, resolved []resolvedVenue, state searchState) []searchJob {
+	buffered := make(map[string]int)
+	for _, hit := range state.Pending {
+		buffered[hit.Job]++
+	}
 	jobs := make([]searchJob, 0, len(in.Sources))
 	for _, p := range in.Sources {
 		searcher, ok := s.searchers[p]
@@ -195,6 +214,12 @@ func (s *Service) buildSearchJobs(in normalizedSearch, resolved []resolvedVenue)
 			continue
 		}
 		for _, scope := range venueSearchScopes(p, resolved) {
+			progress := state.Jobs[scope.key]
+			// Drain relevance batches before advancing. For date/citation sort,
+			// keep up to one page of lookahead in each sorted stream.
+			if progress.Done || buffered[scope.key] >= in.Limit || (in.Sort == sortRelevance && len(state.Pending) >= in.Limit) {
+				continue
+			}
 			jobs = append(jobs, searchJob{
 				Key:      scope.key,
 				Provider: p,
@@ -206,13 +231,14 @@ func (s *Service) buildSearchJobs(in normalizedSearch, resolved []resolvedVenue)
 					FromYear:       in.FromYear,
 					ToYear:         in.ToYear,
 					OpenAccessOnly: in.OpenAccessOnly,
+					Sort:           in.Sort,
 					Limit:          in.Limit,
-					Cursor:         jobInputCursor(in.cursors, scope.key),
+					Cursor:         progress.Next,
 				},
 			})
 		}
 	}
-	return jobs, nil
+	return jobs
 }
 
 func (s *Service) runSearchJobs(ctx context.Context, jobs []searchJob) []searchJobResult {
@@ -223,15 +249,13 @@ func (s *Service) runSearchJobs(ctx context.Context, jobs []searchJob) []searchJ
 		go func(i int, job searchJob) {
 			defer wg.Done()
 			var page provider.SearchPage
-			var err error
-			run := func(ctx context.Context) error {
-				page, err = job.Searcher.Search(ctx, job.Request)
-				return err
-			}
-			if s.executor != nil {
-				_ = s.executor.Run(ctx, job.Provider, run)
-			} else {
-				_ = run(ctx)
+			err := s.executor.Run(ctx, job.Provider, func(ctx context.Context) error {
+				var searchErr error
+				page, searchErr = job.Searcher.Search(ctx, job.Request)
+				return searchErr
+			})
+			for j := range page.Works {
+				s.resolveWorkVenue(&page.Works[j])
 			}
 			out[i] = searchJobResult{
 				Key:      job.Key,
@@ -245,106 +269,115 @@ func (s *Service) runSearchJobs(ctx context.Context, jobs []searchJob) []searchJ
 	return out
 }
 
-func (s *Service) mergeSearchResults(in normalizedSearch, jobs []searchJob, results []searchJobResult) SearchOutput {
-	works := make([]domain.Work, 0)
-	failures := make([]ProviderFailure, 0)
-	next := make(map[string]jobCursor)
+func (state *searchState) hasMore() bool {
+	if len(state.Pending) != 0 {
+		return true
+	}
+	for _, job := range state.Jobs {
+		if !job.Done {
+			return true
+		}
+	}
+	return false
+}
 
-	// Preserve job order for relevance.
+func searchIdentity(w domain.Work) string {
+	if doi, ok := domain.NormalizeDOI(w.DOI); ok {
+		return "doi:" + doi
+	}
+	return w.ID
+}
+
+func (state *searchState) merge(in normalizedSearch, results []searchJobResult) SearchOutput {
+	var out SearchOutput
+	seen := make(map[string]bool, len(state.Seen))
+	for _, id := range state.Seen {
+		seen[id] = true
+	}
 	for _, res := range results {
-		prev := in.cursors[res.Key]
+		job := state.Jobs[res.Key]
 		if res.Err != nil {
-			failures = append(failures, providerFailure(res.Provider, "search", res.Err, "provider search failed"))
-			next[res.Key] = jobCursor{Last: jobInputCursor(in.cursors, res.Key), Failed: true, Next: prev.Next}
-			continue
+			out.Failures = append(out.Failures, providerFailure(res.Provider, "search", res.Err, "provider search failed"))
+			// Retry the same upstream cursor once, never spin on a failed source.
+			job.Done, job.Failed = job.Failed, true
+		} else {
+			for i, w := range res.Page.Works {
+				if !seen[searchIdentity(w)] {
+					state.Pending = append(state.Pending, searchHit{Work: w, Provider: res.Provider, Job: res.Key, Rank: job.Offset + i + 1})
+				}
+			}
+			job.Offset += max(len(res.Page.Works), res.Page.Scanned)
+			next := strings.TrimSpace(res.Page.NextCursor)
+			job.Done = next == "" || next == job.Next
+			job.Next, job.Failed = next, false
 		}
-		if len(res.Page.Works) > 0 {
-			works = append(works, res.Page.Works...)
-		}
-		if c := strings.TrimSpace(res.Page.NextCursor); c != "" {
-			next[res.Key] = jobCursor{Next: c, Last: jobInputCursor(in.cursors, res.Key)}
+		state.Jobs[res.Key] = job
+	}
+	sort.SliceStable(out.Failures, func(i, j int) bool { return out.Failures[i].Provider < out.Failures[j].Provider })
+
+	works := make([]domain.Work, len(state.Pending))
+	for i, hit := range state.Pending {
+		works[i] = hit.Work
+	}
+	merged, groups := domain.MergeWorkGroups(works)
+	order := rankGroups(in.Sort, merged, groups, state.Pending)
+	emitted := make([]bool, len(merged))
+	for _, index := range order[:min(in.Limit, len(order))] {
+		emitted[index] = true
+		out.Works = append(out.Works, merged[index])
+		if id := searchIdentity(merged[index]); id != "" {
+			state.Seen = append(state.Seen, id)
 		}
 	}
-
-	merged := domain.MergeWorks(works)
-	merged = sortWorks(merged, in.Sort)
-	if len(merged) > in.Limit {
-		merged = merged[:in.Limit]
+	// Bound the interactive dedupe window; durable scans use research_*.
+	const maxSeen = 10000
+	if len(state.Seen) > maxSeen {
+		state.Seen = state.Seen[len(state.Seen)-maxSeen:]
 	}
-
-	// Stable failure order by provider then key order of jobs.
-	sort.SliceStable(failures, func(i, j int) bool {
-		if failures[i].Provider != failures[j].Provider {
-			return failures[i].Provider < failures[j].Provider
+	pending := state.Pending[:0]
+	for i, hit := range state.Pending {
+		if !emitted[groups[i]] {
+			pending = append(pending, hit)
 		}
-		return failures[i].Message < failures[j].Message
+	}
+	state.Pending = pending
+	return out
+}
+
+// rankGroups uses reciprocal rank fusion: a provider votes once per work,
+// even when multiple ISSN scopes or duplicate records contain that work.
+func rankGroups(mode string, works []domain.Work, groups []int, hits []searchHit) []int {
+	order := make([]int, len(works))
+	for i := range order {
+		order[i] = i
+	}
+	type vote struct {
+		group    int
+		provider domain.Provider
+	}
+	best := make(map[vote]int)
+	scores := make([]float64, len(works))
+	for i, hit := range hits {
+		v := vote{groups[i], hit.Provider}
+		if old := best[v]; old == 0 || hit.Rank < old {
+			if old != 0 {
+				scores[v.group] -= 1 / float64(60+old)
+			}
+			best[v] = hit.Rank
+			scores[v.group] += 1 / float64(60+hit.Rank)
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := order[i], order[j]
+		if mode == sortYear && works[a].Year != works[b].Year {
+			return works[a].Year > works[b].Year
+		}
+		if mode == sortCitations && works[a].CitationCount != works[b].CitationCount {
+			return works[a].CitationCount > works[b].CitationCount
+		}
+		return scores[a] > scores[b]
 	})
-
-	return SearchOutput{
-		Works:      merged,
-		Failures:   failures,
-		NextCursor: encodeSearchCursor(requestFingerprint(in), next),
-	}
-}
-
-func sortWorks(works []domain.Work, mode string) []domain.Work {
-	if len(works) == 0 {
-		return works
-	}
-	switch mode {
-	case sortYear:
-		sort.SliceStable(works, func(i, j int) bool {
-			if works[i].Year != works[j].Year {
-				return works[i].Year > works[j].Year
-			}
-			return works[i].Title < works[j].Title
-		})
-	case sortCitations:
-		sort.SliceStable(works, func(i, j int) bool {
-			if works[i].CitationCount != works[j].CitationCount {
-				return works[i].CitationCount > works[j].CitationCount
-			}
-			return works[i].Title < works[j].Title
-		})
-	default:
-		// relevance: keep first-merged order
-	}
-	return works
-}
-
-func searchCacheKey(in normalizedSearch) string {
-	// Canonical JSON of normalized input without opaque cursor map internals
-	// other than the raw cursor string (already normalized).
-	payload := struct {
-		Query          string            `json:"query"`
-		Venues         []string          `json:"venues"`
-		Authors        []string          `json:"authors"`
-		FromYear       int               `json:"from_year"`
-		ToYear         int               `json:"to_year"`
-		OpenAccessOnly bool              `json:"open_access_only"`
-		Sources        []domain.Provider `json:"sources"`
-		Sort           string            `json:"sort"`
-		Limit          int               `json:"limit"`
-		Cursor         string            `json:"cursor"`
-	}{
-		Query:          in.Query,
-		Venues:         in.Venues,
-		Authors:        in.Authors,
-		FromYear:       in.FromYear,
-		ToYear:         in.ToYear,
-		OpenAccessOnly: in.OpenAccessOnly,
-		Sources:        in.Sources,
-		Sort:           in.Sort,
-		Limit:          in.Limit,
-		Cursor:         in.Cursor,
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		// Extremely unlikely; fall back to a stable empty key hash of empty object.
-		raw = []byte("{}")
-	}
-	sum := sha256.Sum256(raw)
-	return "search:" + searchCursorVersion + ":" + hex.EncodeToString(sum[:])
+	return order
 }
 
 func compactStrings(in []string) []string {

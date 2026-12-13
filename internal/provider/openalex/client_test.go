@@ -49,6 +49,7 @@ func TestSearchBuildsQueryFilterCursorAPIKeyAndLimit(t *testing.T) {
 
 	page, err := client.Search(context.Background(), provider.SearchRequest{
 		Query:          "photonics",
+		Sort:           "citations",
 		Authors:        []string{"Ada", "Lovelace"},
 		VenueISSNs:     []string{"0146-9592", "2327-9125", "not-an-issn", "0146-9592"},
 		FromYear:       2019,
@@ -70,7 +71,7 @@ func TestSearchBuildsQueryFilterCursorAPIKeyAndLimit(t *testing.T) {
 		t.Fatalf("path = %q", got.URL.Path)
 	}
 	q := got.URL.Query()
-	if q.Get("search") != "photonics Ada Lovelace" {
+	if q.Get("search") != "photonics" || q.Get("sort") != "cited_by_count:desc" {
 		t.Fatalf("search = %q", q.Get("search"))
 	}
 	if q.Get("per-page") != "25" {
@@ -82,7 +83,7 @@ func TestSearchBuildsQueryFilterCursorAPIKeyAndLimit(t *testing.T) {
 	if q.Get("api_key") != "secret-key" {
 		t.Fatalf("api_key = %q", q.Get("api_key"))
 	}
-	wantFilter := "primary_location.source.issn:0146-9592|2327-9125|0146-9592,from_publication_date:2019-01-01,to_publication_date:2021-12-31,is_oa:true"
+	wantFilter := "raw_author_name.search:Ada AND Lovelace,primary_location.source.issn:0146-9592|2327-9125|0146-9592,from_publication_date:2019-01-01,to_publication_date:2021-12-31,is_oa:true"
 	if q.Get("filter") != wantFilter {
 		t.Fatalf("filter = %q, want %q", q.Get("filter"), wantFilter)
 	}

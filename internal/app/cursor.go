@@ -1,127 +1,113 @@
 package app
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"sync"
+	"time"
 
 	"academic-search/internal/apperr"
 	"academic-search/internal/domain"
 )
 
-const searchCursorVersion = "v3"
+const (
+	searchCursorVersion = "v4"
+	// Crossref's server-side cursors expire after five minutes of inactivity.
+	searchCursorTTL = 4 * time.Minute
+	maxCursorBytes  = 32 << 20
+	maxCursorCount  = 256
+)
 
-type searchCursorEnvelope struct {
-	Version string               `json:"v"`
-	Hash    string               `json:"h"`
-	Jobs    map[string]jobCursor `json:"j"`
+// Remaining hits contain server-issued URLs. Never serialize them into a
+// client-controlled cursor, or a modified cursor could mint download grants.
+type searchState struct {
+	Jobs    map[string]jobCursor
+	Pending []searchHit
+	Seen    []string
+}
+
+type searchHit struct {
+	Work     domain.Work
+	Provider domain.Provider
+	Job      string
+	Rank     int
 }
 
 type jobCursor struct {
-	Next   string `json:"n,omitempty"`
-	Last   string `json:"l,omitempty"`
-	Failed bool   `json:"f,omitempty"`
+	Next   string
+	Offset int
+	Done   bool
+	Failed bool
+}
+
+type cursorEntry struct {
+	query   string
+	data    []byte
+	expires time.Time
+}
+
+// searchCursors holds immutable snapshots. Replaying or concurrently reading a
+// cursor cannot consume another reader's buffered results.
+type searchCursors struct {
+	mu      sync.Mutex
+	entries map[string]cursorEntry
+	bytes   int
 }
 
 func requestFingerprint(in normalizedSearch) string {
-	payload := struct {
-		Query          string            `json:"query"`
-		Venues         []string          `json:"venues"`
-		Authors        []string          `json:"authors"`
-		FromYear       int               `json:"from_year"`
-		ToYear         int               `json:"to_year"`
-		OpenAccessOnly bool              `json:"open_access_only"`
-		Sources        []domain.Provider `json:"sources"`
-		Sort           string            `json:"sort"`
-		Limit          int               `json:"limit"`
-	}{
-		Query:          in.Query,
-		Venues:         in.Venues,
-		Authors:        in.Authors,
-		FromYear:       in.FromYear,
-		ToYear:         in.ToYear,
-		OpenAccessOnly: in.OpenAccessOnly,
-		Sources:        in.Sources,
-		Sort:           in.Sort,
-		Limit:          in.Limit,
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		raw = []byte("{}")
-	}
+	in.Cursor = ""
+	raw, _ := json.Marshal(in)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 
-func decodeSearchCursor(raw, wantHash string) (map[string]jobCursor, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return map[string]jobCursor{}, nil
+func (c *searchCursors) save(query string, data []byte) (string, error) {
+	if len(data) > maxCursorBytes {
+		return "", apperr.New(apperr.CodeCapped, "search snapshot too large; narrow the search or use research_start")
 	}
-	data, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return nil, apperr.New(apperr.CodeInvalidCursor, "malformed cursor")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]cursorEntry)
 	}
-	var envelope searchCursorEnvelope
-	if err := json.Unmarshal(data, &envelope); err != nil {
-		return nil, apperr.New(apperr.CodeInvalidCursor, "malformed cursor")
-	}
-	if envelope.Version == "" {
-		return nil, apperr.New(apperr.CodeCursorResetRequired, "legacy cursor is no longer accepted")
-	}
-	if envelope.Version != searchCursorVersion {
-		return nil, apperr.New(apperr.CodeCursorResetRequired, "unsupported cursor version")
-	}
-	if wantHash != "" && envelope.Hash != wantHash {
-		return nil, apperr.New(apperr.CodeInvalidCursor, "cursor does not match this query")
-	}
-	out := make(map[string]jobCursor, len(envelope.Jobs))
-	for k, v := range envelope.Jobs {
-		k = strings.TrimSpace(k)
-		if k == "" {
-			continue
+	for len(c.entries) >= maxCursorCount || c.bytes+len(data) > maxCursorBytes {
+		oldest := ""
+		for token, entry := range c.entries {
+			if oldest == "" || entry.expires.Before(c.entries[oldest].expires) {
+				oldest = token
+			}
 		}
-		out[k] = v
+		c.bytes -= len(c.entries[oldest].data)
+		delete(c.entries, oldest)
 	}
-	return out, nil
+	token := searchCursorVersion + "." + rand.Text()
+	c.entries[token] = cursorEntry{query: query, data: data, expires: time.Now().Add(searchCursorTTL)}
+	c.bytes += len(data)
+	return token, nil
 }
 
-func encodeSearchCursor(hash string, jobs map[string]jobCursor) string {
-	if len(jobs) == 0 {
-		return ""
+func (c *searchCursors) load(in normalizedSearch) (searchState, error) {
+	if in.Cursor == "" {
+		return searchState{Jobs: make(map[string]jobCursor)}, nil
 	}
-	clean := make(map[string]jobCursor, len(jobs))
-	for k, v := range jobs {
-		if strings.TrimSpace(k) == "" {
-			continue
-		}
-		if strings.TrimSpace(v.Next) == "" && !v.Failed {
-			continue
-		}
-		clean[k] = v
+	if !strings.HasPrefix(in.Cursor, searchCursorVersion+".") {
+		return searchState{}, apperr.New(apperr.CodeCursorResetRequired, "unsupported cursor; restart search")
 	}
-	if len(clean) == 0 {
-		return ""
+	c.mu.Lock()
+	entry, ok := c.entries[in.Cursor]
+	c.mu.Unlock()
+	if !ok || !entry.expires.After(time.Now()) {
+		return searchState{}, apperr.New(apperr.CodeCursorResetRequired, "expired cursor; restart search")
 	}
-	raw, err := json.Marshal(searchCursorEnvelope{Version: searchCursorVersion, Hash: hash, Jobs: clean})
-	if err != nil {
-		return ""
+	if entry.query != requestFingerprint(in) {
+		return searchState{}, apperr.New(apperr.CodeInvalidCursor, "cursor does not match this query")
 	}
-	return base64.RawURLEncoding.EncodeToString(raw)
-}
-
-func jobInputCursor(cursors map[string]jobCursor, key string) string {
-	if cursors == nil {
-		return ""
+	var state searchState
+	if err := json.Unmarshal(entry.data, &state); err != nil {
+		return searchState{}, apperr.Wrap(apperr.CodeInternal, "decode search state", err)
 	}
-	cur, ok := cursors[key]
-	if !ok {
-		return ""
-	}
-	if cur.Failed && strings.TrimSpace(cur.Last) != "" {
-		return cur.Last
-	}
-	return cur.Next
+	return state, nil
 }

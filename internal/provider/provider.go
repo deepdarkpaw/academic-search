@@ -15,6 +15,7 @@ type SearchRequest struct {
 	FromYear       int
 	ToYear         int
 	OpenAccessOnly bool
+	Sort           string // relevance (default), year, or citations
 	Limit          int
 	Cursor         string
 }

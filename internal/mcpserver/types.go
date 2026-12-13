@@ -23,7 +23,7 @@ type ToolResult[T any] struct {
 
 // SearchPapersInput is the MCP input schema for search_papers.
 type SearchPapersInput struct {
-	Query          string            `json:"query"`
+	Query          string            `json:"query,omitempty"`
 	Venues         []string          `json:"venues,omitempty"`
 	Authors        []string          `json:"authors,omitempty"`
 	FromYear       int               `json:"from_year,omitempty"`
@@ -104,7 +104,7 @@ type DownloadPDFInput struct {
 
 // ResearchStartInput is the MCP input schema for research_start.
 type ResearchStartInput struct {
-	Query          string            `json:"query"`
+	Query          string            `json:"query,omitempty"`
 	QueryVariants  []string          `json:"query_variants,omitempty"`
 	Venues         []string          `json:"venues,omitempty"`
 	Authors        []string          `json:"authors,omitempty"`

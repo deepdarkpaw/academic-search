@@ -83,7 +83,7 @@ func TestSearchBuildsQueryCursorYearMaxSort(t *testing.T) {
 		t.Fatalf("Accept = %q", got.Header.Get("Accept"))
 	}
 	q := got.URL.Query()
-	wantSearch := `all:"quantum \"optics\" \\test" AND au:"Ada Lovelace" AND au:"Grace Hopper" AND submittedDate:[201901010000 TO 202112312359]`
+	wantSearch := `all:"quantum" AND all:"optics" AND all:"\\test" AND au:"Ada Lovelace" AND au:"Grace Hopper" AND submittedDate:[201901010000 TO 202112312359]`
 	if q.Get("search_query") != wantSearch {
 		t.Fatalf("search_query = %q\nwant %q", q.Get("search_query"), wantSearch)
 	}
@@ -93,7 +93,7 @@ func TestSearchBuildsQueryCursorYearMaxSort(t *testing.T) {
 	if q.Get("max_results") != "25" {
 		t.Fatalf("max_results default = %q", q.Get("max_results"))
 	}
-	if q.Get("sortBy") != "submittedDate" {
+	if q.Get("sortBy") != "relevance" {
 		t.Fatalf("sortBy = %q", q.Get("sortBy"))
 	}
 	if q.Get("sortOrder") != "descending" {
@@ -102,6 +102,13 @@ func TestSearchBuildsQueryCursorYearMaxSort(t *testing.T) {
 	// VenueISSNs intentionally not sent.
 	if strings.Contains(q.Encode(), "issn") {
 		t.Fatalf("unexpected issn in query: %s", q.Encode())
+	}
+}
+
+func TestQueryUsesOnlyExplicitPhrases(t *testing.T) {
+	got := buildSearchQuery(provider.SearchRequest{Query: `integrated "frequency comb" laser`})
+	if got != `all:"integrated" AND all:"frequency comb" AND all:"laser"` {
+		t.Fatalf("query=%q", got)
 	}
 }
 
