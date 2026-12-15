@@ -11,10 +11,58 @@ import (
 	"academic-search/internal/provider"
 )
 
+func TestRecheckDoesNotReuseFailedVerifiedURL(t *testing.T) {
+	opts := baseOpts(t)
+	old := domain.FullTextCandidate{Provider: domain.ProviderOpenAlex, URL: "https://publisher.test/old.pdf", Auth: domain.AuthNone, PDFVerified: true, Rights: domain.RightsStatus{Access: domain.AccessOpenLicense}}
+	other := domain.FullTextCandidate{Provider: domain.ProviderDOAJ, LandingPageURL: "https://repo.test/record", Auth: domain.AuthNone, Rights: domain.RightsStatus{Access: domain.AccessFreeToRead}}
+	opts.PDFResolver = pdfResolverFunc(func(_ context.Context, _ string, c domain.FullTextCandidate) (domain.FullTextCandidate, error) {
+		if c.URL == old.URL {
+			return domain.FullTextCandidate{}, apperr.New(apperr.CodeNotPDF, "HTML response")
+		}
+		c.URL, c.PDFVerified, c.ArtifactKind = "https://repo.test/new.pdf", true, domain.ArtifactPDF
+		return c, nil
+	})
+	s, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "doi:10.1000/updated"
+	s.registerCandidates(id, []domain.FullTextCandidate{old, other})
+	out, err := s.FindFullText(t.Context(), domain.Work{ID: id}, true)
+	if err != nil || len(out.Failures) != 1 || len(out.Candidates) == 0 || out.Candidates[0].URL != "https://repo.test/new.pdf" || s.isKnownCandidate(id, old) {
+		t.Fatalf("stale verification: %+v %v", out, err)
+	}
+}
+
 type pdfResolverFunc func(context.Context, string, domain.FullTextCandidate) (domain.FullTextCandidate, error)
 
 func (f pdfResolverFunc) ResolvePublicPDF(ctx context.Context, doi string, c domain.FullTextCandidate) (domain.FullTextCandidate, error) {
 	return f(ctx, doi, c)
+}
+
+func TestMissingIndexRecordsUseOfficialDOIResolver(t *testing.T) {
+	opts := baseOpts(t)
+	opts.DOIResolvers = []provider.Detailer{&fakeDetailer{name: domain.ProviderCrossref}, &fakeDetailer{name: domain.ProviderOpenAlex}}
+	const doi = "10.12465/issn.0253-4339.20251119001"
+	opts.PDFResolver = pdfResolverFunc(func(_ context.Context, id string, c domain.FullTextCandidate) (domain.FullTextCandidate, error) {
+		if id != doi || c.LandingPageURL != "https://doi.org/"+doi || c.Provider != domain.ProviderDOI || c.URL != "" || c.RequiresCredentials() {
+			t.Fatalf("unexpected DOI route: %s %+v", id, c)
+		}
+		c.URL, c.PDFVerified, c.ArtifactKind = "https://example.org/record.pdf", true, domain.ArtifactPDF
+		c.Rights.Access = domain.AccessFreeToRead
+		return c, nil
+	})
+	s, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.FindFullText(t.Context(), domain.Work{DOI: doi}, false)
+	if err != nil || len(out.Failures) != 2 || len(out.Candidates) == 0 || !out.Candidates[0].PDFVerified {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if _, err := s.DownloadBestPDF(t.Context(), doi, ""); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestVerifyPrefersReadableRepositoryCopyAndReportsPublisherFailure(t *testing.T) {

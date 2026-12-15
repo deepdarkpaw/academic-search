@@ -196,23 +196,27 @@ func mapWork(rec springerRecord, retrieved time.Time) domain.Work {
 		work.ExternalIDs[domain.ProviderSpringer] = doi
 	}
 	for _, u := range rec.URL {
-		kind := domain.ArtifactLanding
-		auth := domain.AuthNone
-		access := domain.AccessLandingPage
-		switch strings.ToLower(u.Format) {
+		target := strings.TrimSpace(u.Value)
+		if target == "" {
+			continue
+		}
+		kind, access := domain.ArtifactLanding, domain.AccessLandingPage
+		direct, landing := "", target
+		switch strings.ToLower(strings.TrimSpace(u.Format)) {
 		case "pdf":
-			kind = domain.ArtifactPDF
-			access = domain.AccessFreeToRead
+			kind, access = domain.ArtifactPDF, domain.AccessUnknown
+			direct, landing = target, ""
+			// A format is not an entitlement, and OA alone is not a license.
+			if isOpenAccess(rec.OpenAccess) {
+				access = domain.AccessFreeToRead
+			}
 		case "html":
 			kind = domain.ArtifactHTML
 		}
-		if isOpenAccess(rec.OpenAccess) && kind == domain.ArtifactPDF {
-			access = domain.AccessOpenLicense
-		}
 		work.FullTextCandidates = append(work.FullTextCandidates, domain.FullTextCandidate{
-			Provider: domain.ProviderSpringer, URL: u.Value, Version: domain.VersionPublished,
+			Provider: domain.ProviderSpringer, URL: direct, LandingPageURL: landing, Version: domain.VersionPublished,
 			Rights: domain.RightsStatus{Access: access, Evidence: "springer meta url format=" + u.Format},
-			Auth: auth, ArtifactKind: kind, Confidence: 0.6, MIMEType: mimeForKind(kind),
+			Auth: domain.AuthNone, ArtifactKind: kind, Confidence: 0.6, MIMEType: mimeForKind(kind),
 		})
 	}
 	return work

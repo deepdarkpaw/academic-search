@@ -71,6 +71,18 @@ Both `search_papers` and `research_start` accept `group:cryogenics` as a journal
 
 These public indexes need no key. They participate automatically for matching catalog titles. To search them beyond the catalog, specify `sources` explicitly, e.g. `["doaj", "jstage"]`. Set `DOAJ_ENABLED=false` or `JSTAGE_ENABLED=false` to disable them. For systematic searches, supply multilingual `query_variants` to `research_start` and check `research_status.coverage`; counts from different sources overlap and cannot be added as a unique article count.
 
+### Paper output and downloads
+
+Paper responses contain canonical identifiers, title, display-name authors, optional abstract/year/journal/citation count, source names, and full-text candidates. Internal provenance and raw provider records are not exposed.
+
+1. Call `find_fulltext`, e.g. `{"doi":"10.1364/oe.22.006535"}`. It includes repository copies and distinguishes the published version, accepted manuscript, and preprint. Article landing pages are not PDF candidates.
+2. Pass the returned `work_id` to `download_pdf`, e.g. `{"work_id":"doi:10.1364/oe.22.006535"}`. To choose a specific version, include the exact issued `candidate`; arbitrary URLs are not accepted. Candidates expire after 30 minutes and are not carried across restarts.
+3. If the top link fails, rerun `find_fulltext` with `"verify":true`. It performs bounded anonymous checks, prioritizes a candidate with `pdf_verified: true`, and reports blocked or failed attempts. That flag means the response had a PDF header, not that the complete file has been validated or is openly licensed.
+
+When the indexes have no candidate, `find_fulltext` can resolve a DOI through `doi.org` and check the publisher's article-level PDF link. An HTML page must confirm the requested DOI. Index misses remain visible in `failures` even if a separate source succeeds. `pdf_verified` only describes an anonymous PDF response header; inspect `download_pdf` for a completed file.
+
+Transfers check PDF magic, EOF, declared length and reader-compatible structure before finalizing. Reuse checks the recorded file identity. Temporary files are isolated by work, URL and filename. After an interruption, call `find_fulltext` again if the server restarted, then use the same work ID, source URL and filename. Resume requires a strong ETag and a matching range; a changed remote file starts over. For large or slow PDFs, allow enough time in the MCP client; the server transfer budget is `download.timeout` (20 minutes by default). The service does not solve challenges or bypass publisher access controls.
+
 ### Public paper shape
 
 `search_papers` and `get_paper` return a **compact** paper object for clients:

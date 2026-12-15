@@ -23,8 +23,8 @@ func SafeFilename(name string) (string, error) {
 		return "", apperr.New(apperr.CodeInvalidArgument, "filename is required")
 	}
 	// Reject separators and traversal before basenaming.
-	if strings.ContainsAny(name, `/\`) {
-		return "", apperr.New(apperr.CodeInvalidArgument, "filename must not contain path separators")
+	if strings.ContainsAny(name, `/\:<>"|?*`) {
+		return "", apperr.New(apperr.CodeInvalidArgument, "filename contains an invalid path character")
 	}
 	if filepath.IsAbs(name) {
 		return "", apperr.New(apperr.CodeInvalidArgument, "filename must not be absolute")
@@ -39,14 +39,8 @@ func SafeFilename(name string) (string, error) {
 		}
 	}
 	// Reject Windows reserved device names (with or without extension).
-	stem := base
-	if i := strings.LastIndex(base, "."); i > 0 {
-		stem = base[:i]
-	}
-	if _, reserved := reservedWindowsNames[strings.ToUpper(stem)]; reserved {
-		return "", apperr.New(apperr.CodeInvalidArgument, "filename uses a reserved Windows name")
-	}
-	if _, reserved := reservedWindowsNames[strings.ToUpper(base)]; reserved {
+	stem, _, _ := strings.Cut(base, ".")
+	if _, reserved := reservedWindowsNames[strings.ToUpper(strings.TrimSpace(stem))]; reserved {
 		return "", apperr.New(apperr.CodeInvalidArgument, "filename uses a reserved Windows name")
 	}
 

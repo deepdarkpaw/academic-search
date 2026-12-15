@@ -24,6 +24,8 @@ func TestAnonymousDiscoveryAndDownload(t *testing.T) {
 		case "/publisher/paper.pdf":
 			w.Header().Set("Content-Type", "application/pdf")
 			_, _ = w.Write(pdf)
+		case "/missing-doi":
+			_, _ = io.WriteString(w, `<html><meta name="citation_pdf_url" content="/publisher/paper.pdf"></html>`)
 		case "/challenge":
 			_, _ = io.WriteString(w, `<html>security verification</html>`)
 		case "/login":
@@ -44,6 +46,21 @@ func TestAnonymousDiscoveryAndDownload(t *testing.T) {
 	}
 	if _, err := m.ResolvePublicPDF(t.Context(), "10.1000/another", c); apperr.CodeOf(err) != apperr.CodeNotFound {
 		t.Fatalf("accepted mismatched DOI: %v", err)
+	}
+	resolver := c
+	resolver.Provider = domain.ProviderDOI
+	resolver.LandingPageURL = server.URL + "/missing-doi"
+	if _, err := m.ResolvePublicPDF(t.Context(), "10.1000/test", resolver); apperr.CodeOf(err) != apperr.CodeNotFound {
+		t.Fatalf("trusted an unconfirmed DOI redirect: %v", err)
+	}
+	resolver.LandingPageURL = server.URL + "/doi"
+	if matched, err := m.ResolvePublicPDF(t.Context(), "10.1000/test", resolver); err != nil || !matched.PDFVerified {
+		t.Fatalf("matching DOI not resolved: %+v %v", matched, err)
+	}
+	html := c
+	html.ArtifactKind, html.URL, html.LandingPageURL = domain.ArtifactHTML, server.URL+"/doi", ""
+	if matched, err := m.ResolvePublicPDF(t.Context(), "10.1000/test", html); err != nil || matched.URL != verified.URL {
+		t.Fatalf("HTML landing page not resolved: %+v %v", matched, err)
 	}
 	c.URL = verified.URL
 	if direct, err := m.ResolvePublicPDF(t.Context(), "10.1000/test", c); err != nil || direct.Rights.Access != domain.AccessFreeToRead {

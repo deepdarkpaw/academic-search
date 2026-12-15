@@ -702,6 +702,9 @@ func TestFilenameTraversalAndReserved(t *testing.T) {
 		`..\x.pdf`,
 		"/abs.pdf",
 		"CON.pdf",
+		"COM1.extra.pdf",
+		"paper.pdf:stream",
+		"bad?.pdf",
 		"nul.pdf",
 		"a/b.pdf",
 		"foo\x00.pdf",
@@ -866,6 +869,9 @@ func TestRecover(t *testing.T) {
 	}
 	if list[1].Status != domain.DownloadFailed || list[1].ErrorCode != "interrupted" {
 		t.Fatalf("r1=%+v", list[1])
+	}
+	if list[0].Status != domain.DownloadFailed || list[0].ErrorCode != "interrupted" {
+		t.Fatalf("queued transfer left running after restart: %+v", list[0])
 	}
 	// offset reconciled to temp size
 	if list[1].Offset != int64(len([]byte("%PDF-1.4\n%%EOF\n"))) {

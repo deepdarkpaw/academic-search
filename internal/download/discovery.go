@@ -14,6 +14,8 @@ import (
 	"academic-search/internal/provider/htmlx"
 )
 
+const pdfAccept = "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8"
+
 // ResolvePublicPDF checks a provider-supplied location without authorization.
 // A successful anonymous PDF response is evidence of readability, not a license.
 // Follow at most one explicit, article-level PDF reference, never arbitrary links.
@@ -23,8 +25,10 @@ func (m *Manager) ResolvePublicPDF(ctx context.Context, doi string, c domain.Ful
 	}
 	target := c.URL
 	switch c.ResolvedArtifactKind() {
-	case domain.ArtifactLanding:
-		target = c.LandingPageURL
+	case domain.ArtifactLanding, domain.ArtifactHTML:
+		if c.LandingPageURL != "" {
+			target = c.LandingPageURL
+		}
 	case domain.ArtifactPDF:
 	default:
 		return domain.FullTextCandidate{}, apperr.New(apperr.CodeNotPDF, "not a PDF or landing page")
@@ -67,7 +71,8 @@ func (m *Manager) probeLocation(ctx context.Context, doi string, source domain.P
 		return "", err
 	}
 	req.Header.Set("User-Agent", m.userAgent)
-	req.Header.Set("Accept", "application/pdf,text/html;q=0.9,*/*;q=0.5")
+	req.Header.Set("Accept", pdfAccept)
+	req.Header.Set("Accept-Encoding", "identity")
 	resp, err := m.client.Do(req)
 	if err != nil {
 		if apperr.CodeOf(err) != apperr.CodeInternal {
@@ -80,10 +85,14 @@ func (m *Manager) probeLocation(ctx context.Context, doi string, source domain.P
 	if err != nil {
 		return "", apperr.Wrap(apperr.CodeProviderUnavailable, "read response prefix", err)
 	}
-	if resp.StatusCode == http.StatusOK && hasPDFMagic(prefix) {
-		return "", nil
-	}
 	contentType := resp.Header.Get("Content-Type")
+	if resp.StatusCode == http.StatusOK && hasPDFMagic(prefix) {
+		// Use the same HTML and declared-size checks as the download.
+		if err := classifyHTTPError(resp.StatusCode, contentType, prefix); err != nil {
+			return "", err
+		}
+		return "", m.checkDeclaredLength(resp, 0)
+	}
 	if resp.StatusCode != http.StatusOK || !allowHTML || !(looksLikeHTML(prefix) || strings.Contains(strings.ToLower(contentType), "text/html")) {
 		if err := classifyHTTPError(resp.StatusCode, contentType, prefix); err != nil {
 			return "", err
@@ -97,7 +106,7 @@ func (m *Manager) probeLocation(ctx context.Context, doi string, source domain.P
 	if err != nil {
 		return "", apperr.Wrap(apperr.CodeProviderUnavailable, "read landing page", err)
 	}
-	link, err := articlePDFLink(body, resp.Request.URL.String(), doi)
+	link, err := articlePDFLink(body, resp.Request.URL.String(), doi, source == domain.ProviderDOI)
 	if errors.Is(err, errNoLink) {
 		if reason := classifyHTTPError(resp.StatusCode, contentType, prefix); reason != nil && apperr.CodeOf(reason) != apperr.CodeNotPDF {
 			return "", reason
@@ -109,14 +118,23 @@ func (m *Manager) probeLocation(ctx context.Context, doi string, source domain.P
 
 var errNoLink = errors.New("no article PDF link")
 
-func articlePDFLink(body []byte, base, doi string) (string, error) {
+func articlePDFLink(body []byte, base, doi string, requireMatch bool) (string, error) {
 	doc, err := htmlx.ParseDocument(body)
 	if err != nil {
 		return "", apperr.Wrap(apperr.CodeProviderUnavailable, "parse landing page", err)
 	}
 	meta := htmlx.DocumentMetadata(doc)
-	if actual, ok := domain.NormalizeDOI(meta.First("citation_doi", "dc.identifier", "prism.doi")); ok && doi != "" && actual != doi {
-		return "", apperr.New(apperr.CodeNotFound, "landing page is for a different DOI")
+	if doi != "" {
+		var actual string
+		for _, field := range []string{"citation_doi", "prism.doi", "dc.identifier"} {
+			if value, ok := domain.NormalizeDOI(meta.First(field)); ok {
+				actual = value
+				break
+			}
+		}
+		if (requireMatch || actual != "") && actual != doi {
+			return "", apperr.New(apperr.CodeNotFound, "landing page does not confirm the requested DOI")
+		}
 	}
 	ref := meta.First("citation_pdf_url")
 	if ref == "" {

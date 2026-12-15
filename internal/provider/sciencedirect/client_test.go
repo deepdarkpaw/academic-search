@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"academic-search/internal/apperr"
+	"academic-search/internal/domain"
 	"academic-search/internal/provider"
 )
 
@@ -32,8 +33,12 @@ func TestSearchUsesAllowedCountAndHeaders(t *testing.T) {
 	if got.URL.Query().Get("count") != "50" && got.URL.Query().Get("count") != "100" && got.URL.Query().Get("count") != "25" {
 		t.Fatalf("count=%s", got.URL.Query().Get("count"))
 	}
-	if len(page.Works) != 1 {
+	if len(page.Works) != 1 || len(page.Works[0].FullTextCandidates) != 1 {
 		t.Fatalf("works=%#v", page.Works)
+	}
+	c := page.Works[0].FullTextCandidates[0]
+	if c.Auth != domain.AuthAPIKey || c.Rights.Access != domain.AccessOfficialAPI {
+		t.Fatalf("OA flag is not an open license or an anonymous endpoint: %+v", c)
 	}
 }
 

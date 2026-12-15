@@ -55,6 +55,9 @@ func (m *Manager) transferWithRetry(ctx context.Context, rec *domain.DownloadRec
 		if errors.As(err, &permanent) {
 			return permanent.Unwrap()
 		}
+		if errors.Is(err, errInterruptedBody) {
+			return apperr.Wrap(apperr.CodeInterrupted, "incomplete PDF transfer", err)
+		}
 		return err
 	}
 	return nil
@@ -81,7 +84,9 @@ func (m *Manager) transferOnce(ctx context.Context, rec *domain.DownloadRecord, 
 	if m.userAgent != "" {
 		req.Header.Set("User-Agent", m.userAgent)
 	}
-	req.Header.Set("Accept", "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept", pdfAccept)
+	// Persisted byte offsets are for the original representation, not gzip.
+	req.Header.Set("Accept-Encoding", "identity")
 
 	offset := rec.Offset
 	if offset > 0 {
@@ -161,46 +166,40 @@ func (m *Manager) transferOnce(ctx context.Context, rec *domain.DownloadRecord, 
 		return err
 	}
 
-	switch resp.StatusCode {
-	case http.StatusPartialContent:
-		if err := m.validatePartial(resp, offset, rec); err != nil {
-			// Bad Content-Range: restart rather than append.
-			_ = m.truncateTemp(rec)
+	if (offset == 0 || resp.StatusCode == http.StatusOK) && !hasPDFMagic(peek) {
+		return apperr.New(apperr.CodeNotPDF, "response does not start with PDF magic")
+	}
+	var rangeEnd int64
+	if resp.StatusCode == http.StatusPartialContent {
+		rangeEnd, err = validatePartial(resp, offset, rec)
+		if err != nil {
+			if truncateErr := m.truncateTemp(rec); truncateErr != nil {
+				return truncateErr
+			}
 			return err
 		}
-		// If strong ETag changed on a partial, never concatenate versions.
-		if etag := strings.TrimSpace(resp.Header.Get("ETag")); isStrongETag(rec.ETag) && isStrongETag(etag) && etag != rec.ETag {
-			_ = m.truncateTemp(rec)
-			return apperr.New(apperr.CodeChangedRemote, "remote ETag changed; restart required")
-		}
-		// 206 body is a continuation; magic was validated on earlier bytes.
-	case http.StatusOK:
-		// 200 on resume means truncate and restart from response body as full object.
+	} else {
+		// A 200 is a new full representation, even when a previous request
+		// saved an ETag or length that this response does not provide.
 		if offset > 0 {
 			if err := m.truncateTemp(rec); err != nil {
 				return err
 			}
 			offset = 0
 		}
-		if !hasPDFMagic(peek) {
-			return apperr.New(apperr.CodeNotPDF, "response does not start with PDF magic")
-		}
-		if cl := resp.Header.Get("Content-Length"); cl != "" {
-			if v, perr := strconv.ParseInt(cl, 10, 64); perr == nil && v >= 0 {
-				rec.Length = v
-			}
-		}
-	default:
-		if !hasPDFMagic(peek) {
-			return apperr.New(apperr.CodeNotPDF, "response does not start with PDF magic")
-		}
+		rec.Length = max(resp.ContentLength, 0)
+		rec.ETag, rec.SHA256 = "", ""
 	}
 
 	if etag := strings.TrimSpace(resp.Header.Get("ETag")); isStrongETag(etag) {
 		rec.ETag = etag
 	}
 
-	f, err := os.OpenFile(rec.TemporaryPath, os.O_CREATE|os.O_RDWR, 0o600)
+	flags := os.O_RDWR
+	if offset == 0 {
+		flags |= os.O_CREATE | os.O_EXCL
+	}
+	f, err := os.OpenFile(rec.TemporaryPath, flags, 0o600)
 	if err != nil {
 		return apperr.Wrap(apperr.CodeStorage, "open temporary file", err)
 	}
@@ -210,14 +209,9 @@ func (m *Manager) transferOnce(ctx context.Context, rec *domain.DownloadRecord, 
 		_ = f.Close()
 	}()
 
-	h := sha256.New()
+	// Hash the complete, validated file once in validateAndHash, including
+	// the 416-complete case. Partial attempts must not persist a final digest.
 	if offset > 0 {
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return apperr.Wrap(apperr.CodeStorage, "seek temporary file", err)
-		}
-		if _, err := io.Copy(h, io.LimitReader(f, offset)); err != nil {
-			return apperr.Wrap(apperr.CodeStorage, "hash existing temporary bytes", err)
-		}
 		if _, err := f.Seek(offset, io.SeekStart); err != nil {
 			return apperr.Wrap(apperr.CodeStorage, "seek temporary file for append", err)
 		}
@@ -250,13 +244,16 @@ func (m *Manager) transferOnce(ctx context.Context, rec *domain.DownloadRecord, 
 		nr, rerr := body.Read(buf)
 		if nr > 0 {
 			nextTotal := offset + int64(nr)
+			if rangeEnd > 0 && nextTotal > rangeEnd {
+				resetPartial(rec)
+				return apperr.New(apperr.CodeChangedRemote, "response exceeds declared range")
+			}
 			if nextTotal > m.maxBytes {
 				return apperr.New(apperr.CodeInvalidArgument, "download exceeds configured max bytes")
 			}
 			if _, werr := f.Write(buf[:nr]); werr != nil {
 				return apperr.Wrap(apperr.CodeStorage, "write temporary file", werr)
 			}
-			_, _ = h.Write(buf[:nr])
 			offset += int64(nr)
 			rec.Offset = offset
 			writtenSincePersist += int64(nr)
@@ -296,10 +293,12 @@ func (m *Manager) transferOnce(ctx context.Context, rec *domain.DownloadRecord, 
 		return apperr.Wrap(apperr.CodeStorage, "sync temporary file", err)
 	}
 	rec.Offset = offset
-	if rec.Length == 0 {
-		rec.Length = offset
+	if rec.Length > 0 && offset != rec.Length {
+		// A partial response can end cleanly (and even contain an older
+		// incremental %%EOF) before reaching the declared object length.
+		return errInterruptedBody
 	}
-	rec.SHA256 = hex.EncodeToString(h.Sum(nil))
+	rec.Length = offset
 	if err := m.save(ctx, rec); err != nil {
 		return err
 	}
@@ -337,39 +336,37 @@ func (m *Manager) checkDeclaredLength(resp *http.Response, offset int64) error {
 	return nil
 }
 
-func (m *Manager) validatePartial(resp *http.Response, offset int64, rec *domain.DownloadRecord) error {
+// validatePartial returns the exclusive expected end offset, even for a
+// chunked response that does not carry Content-Length.
+func validatePartial(resp *http.Response, offset int64, rec *domain.DownloadRecord) (int64, error) {
 	start, end, total, star, err := parseContentRange(resp.Header.Get("Content-Range"))
-	if err != nil {
-		return apperr.Wrap(apperr.CodeChangedRemote, "invalid Content-Range on partial response", err)
+	if err != nil || star || start != offset || total < 0 || end >= total {
+		return 0, apperr.New(apperr.CodeChangedRemote, "invalid Content-Range on partial response")
 	}
-	if star {
-		return apperr.New(apperr.CodeChangedRemote, "partial response missing concrete byte range")
+	if rec.Length > 0 && rec.Length != total {
+		return 0, apperr.New(apperr.CodeChangedRemote, "inconsistent object length")
 	}
-	if start != offset {
-		return apperr.New(apperr.CodeChangedRemote, fmt.Sprintf("Content-Range start %d does not match offset %d", start, offset))
+	if resp.ContentLength >= 0 && resp.ContentLength != end-start+1 {
+		return 0, apperr.New(apperr.CodeChangedRemote, "Content-Length inconsistent with Content-Range")
 	}
-	if total >= 0 {
-		if total <= start || end >= total {
-			return apperr.New(apperr.CodeChangedRemote, "Content-Range exceeds declared total")
-		}
-		rec.Length = total
-		if cl := resp.Header.Get("Content-Length"); cl != "" {
-			v, err := strconv.ParseInt(cl, 10, 64)
-			if err == nil {
-				expected := end - start + 1
-				if v != expected && v != total-start {
-					return apperr.New(apperr.CodeChangedRemote, "Content-Length inconsistent with Content-Range")
-				}
-			}
+	if offset > 0 {
+		// Servers may omit ETag on an If-Range match, but a supplied validator
+		// must still be strong and match the version we are resuming.
+		etag := strings.TrimSpace(resp.Header.Get("ETag"))
+		if !isStrongETag(rec.ETag) || (etag != "" && etag != rec.ETag) {
+			return 0, apperr.New(apperr.CodeChangedRemote, "remote ETag changed; restart required")
 		}
 	}
-	return nil
+	rec.Length = total
+	return end + 1, nil
 }
 
 func (m *Manager) handle416(rec *domain.DownloadRecord, resp *http.Response) error {
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	_, _, total, star, err := parseContentRange(resp.Header.Get("Content-Range"))
-	if err == nil && star && total >= 0 && total == rec.Offset && rec.Offset > 0 {
+	etag := strings.TrimSpace(resp.Header.Get("ETag"))
+	if err == nil && star && total == rec.Offset && rec.Offset > 0 && total <= m.maxBytes &&
+		(rec.Length == 0 || rec.Length == total) && isStrongETag(rec.ETag) && (etag == "" || etag == rec.ETag) {
 		rec.Length = total
 		return nil
 	}
@@ -386,15 +383,13 @@ func (m *Manager) truncateTemp(rec *domain.DownloadRecord) error {
 	if err := os.Remove(rec.TemporaryPath); err != nil && !os.IsNotExist(err) {
 		return apperr.Wrap(apperr.CodeStorage, "remove temporary file", err)
 	}
-	rec.Offset = 0
-	rec.ETag = ""
-	rec.SHA256 = ""
+	resetPartial(rec)
 	return nil
 }
 
-func sha256Hex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+func resetPartial(rec *domain.DownloadRecord) {
+	rec.Offset, rec.Length = 0, 0
+	rec.ETag, rec.SHA256 = "", ""
 }
 
 func hashFile(path string) (string, int64, error) {

@@ -189,9 +189,18 @@ func New(cfg Config, client *http.Client, repo Repository, validator Validator) 
 	}, nil
 }
 
-// Download runs a single download synchronously.
+// Download uses the same bounded workers as Submit, including for MCP calls.
 func (m *Manager) Download(ctx context.Context, workID string, candidate domain.FullTextCandidate, filename string, creds access.Credentials) (domain.DownloadRecord, error) {
-	if err := m.ensureOpen(); err != nil {
+	ch, err := m.Submit(ctx, workID, candidate, filename, creds)
+	if err != nil {
+		return domain.DownloadRecord{}, err
+	}
+	result := <-ch
+	return result.Record, result.Err
+}
+
+func (m *Manager) download(ctx context.Context, workID string, candidate domain.FullTextCandidate, filename string, creds access.Credentials) (domain.DownloadRecord, error) {
+	if err := ctx.Err(); err != nil {
 		return domain.DownloadRecord{}, err
 	}
 	if workID == "" {
@@ -203,19 +212,14 @@ func (m *Manager) Download(ctx context.Context, workID string, candidate domain.
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
-	candidateURL, err := url.Parse(candidate.URL)
-	if err != nil {
-		return domain.DownloadRecord{}, apperr.New(apperr.CodeInvalidArgument, "candidate URL is invalid")
-	}
-	if err := m.network.validateURL(ctx, candidateURL); err != nil {
-		return domain.DownloadRecord{}, err
-	}
 	finalPath, tempPath, _, err := resolvePaths(m.root, filename)
 	if err != nil {
 		return domain.DownloadRecord{}, err
 	}
 	id := recordID(workID, candidate.URL, finalPath)
-	unlock := m.lockRecord(id)
+	// Different records can still publish to the same file (including
+	// case variants on Windows). Serialize the destination, not just the ID.
+	unlock := m.lockRecord(strings.ToLower(finalPath))
 	defer unlock()
 	return m.runLocked(ctx, id, workID, candidate, finalPath, tempPath)
 }
@@ -314,12 +318,15 @@ func (p networkPolicy) dialContext(ctx context.Context, network, address string)
 // Submit schedules a download on the bounded worker pool.
 // The returned channel has buffer 1 so the worker never blocks on an unread result.
 func (m *Manager) Submit(ctx context.Context, workID string, candidate domain.FullTextCandidate, filename string, creds access.Credentials) (<-chan Result, error) {
-	if err := m.ensureOpen(); err != nil {
-		return nil, err
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil, apperr.New(apperr.CodeInternal, "download manager is closed")
 	}
-	out := make(chan Result, 1)
-	// Capture values; do not rely on caller mutation safety beyond this point.
+	// Register before Close can start waiting, even when the pool is busy.
 	m.inflight.Add(1)
+	m.mu.Unlock()
+	out := make(chan Result, 1)
 	err := m.pool.Submit(func() {
 		defer m.inflight.Done()
 		defer close(out)
@@ -328,7 +335,7 @@ func (m *Manager) Submit(ctx context.Context, workID string, candidate domain.Fu
 				out <- Result{Err: apperr.New(apperr.CodeInternal, "download task panicked")}
 			}
 		}()
-		rec, err := m.Download(ctx, workID, candidate, filename, creds)
+		rec, err := m.download(ctx, workID, candidate, filename, creds)
 		out <- Result{Record: rec, Err: err}
 	})
 	if err != nil {
@@ -359,7 +366,7 @@ func (m *Manager) Recover(ctx context.Context) ([]domain.DownloadRecord, error) 
 
 	out := make([]domain.DownloadRecord, 0, len(items))
 	for _, rec := range items {
-		unlock := m.lockRecord(rec.ID)
+		unlock := m.lockRecord(strings.ToLower(rec.FinalPath))
 		// Re-load latest under lock.
 		latest, found, err := m.repo.GetDownload(ctx, rec.ID)
 		if err != nil {
@@ -371,17 +378,29 @@ func (m *Manager) Recover(ctx context.Context) ([]domain.DownloadRecord, error) 
 			continue
 		}
 		rec = latest
-		if rec.TemporaryPath != "" {
-			if size, err := fileSize(rec.TemporaryPath); err == nil {
-				rec.Offset = size
+		if rec.Status == domain.DownloadCompleted {
+			unlock()
+			continue
+		}
+		if rec.TemporaryPath != "" && filepath.Dir(rec.TemporaryPath) == m.root {
+			info, err := os.Lstat(rec.TemporaryPath)
+			switch {
+			case os.IsNotExist(err):
+				rec.Offset = 0
+			case err != nil || !info.Mode().IsRegular():
+				unlock()
+				return out, apperr.New(apperr.CodeStorage, "cannot inspect partial download")
+			default:
+				rec.Offset = info.Size()
 			}
 		}
 		switch rec.Status {
-		case domain.DownloadResolving, domain.DownloadDownloading, domain.DownloadValidating:
+		case domain.DownloadQueued, domain.DownloadResolving, domain.DownloadDownloading, domain.DownloadValidating:
 			rec.Status = domain.DownloadFailed
-			rec.ErrorCode = "interrupted"
-			rec.UpdatedAt = time.Now().UTC()
-			if err := m.repo.SaveDownload(ctx, rec); err != nil {
+			rec.ErrorCode = string(apperr.CodeInterrupted)
+		}
+		if rec.Status != latest.Status || rec.Offset != latest.Offset {
+			if err := m.save(ctx, &rec); err != nil {
 				unlock()
 				return out, err
 			}
@@ -498,13 +517,40 @@ func (m *Manager) runLocked(ctx context.Context, id, workID string, candidate do
 		return domain.DownloadRecord{}, err
 	}
 
-	// Skip when completed record + existing final file still passes validator.
-	if found && existing.Status == domain.DownloadCompleted && existing.FinalPath != "" && fileExists(existing.FinalPath) {
-		if vErr := m.validator.Validate(existing.FinalPath); vErr == nil {
+	if err := checkRegularFile(finalPath); err != nil {
+		return domain.DownloadRecord{}, err
+	}
+	// A valid but different paper may have replaced the original file.
+	// Confirm identity before reuse, without requiring DNS for a local hit.
+	if found && existing.Status == domain.DownloadCompleted && existing.SHA256 != "" &&
+		(existing.FinalPath == finalPath || existing.FinalPath == conflictPath(finalPath, existing.SHA256)) && fileExists(existing.FinalPath) {
+		if err := checkRegularFile(existing.FinalPath); err != nil {
+			return domain.DownloadRecord{}, err
+		}
+		digest, size, err := hashFile(existing.FinalPath)
+		if err != nil {
+			return domain.DownloadRecord{}, err
+		}
+		if size == existing.Length && digest == existing.SHA256 && m.validator.Validate(existing.FinalPath) == nil {
 			return existing, nil
 		}
 	}
+	candidateURL, err := url.Parse(candidate.URL)
+	if err != nil {
+		return domain.DownloadRecord{}, apperr.New(apperr.CodeInvalidArgument, "candidate URL is invalid")
+	}
+	if err := m.network.validateURL(ctx, candidateURL); err != nil {
+		return domain.DownloadRecord{}, err
+	}
 
+	// Only resume the previous plain .tmp path if this record owns it.
+	// New partials are isolated even across different copies of one paper.
+	if !found || existing.TemporaryPath != tempPath {
+		tempPath = partialPath(m.root, id)
+	}
+	if err := checkRegularFile(tempPath); err != nil {
+		return domain.DownloadRecord{}, err
+	}
 	rec := domain.DownloadRecord{
 		ID:            id,
 		WorkID:        workID,
@@ -514,17 +560,8 @@ func (m *Manager) runLocked(ctx context.Context, id, workID string, candidate do
 		FinalPath:     finalPath,
 		Offset:        0,
 	}
-	if found {
-		// Preserve resume metadata when re-attempting a failed download of the same id.
-		rec.Offset = existing.Offset
-		rec.ETag = existing.ETag
-		rec.Length = existing.Length
-		rec.SHA256 = existing.SHA256
-		rec.TemporaryPath = existing.TemporaryPath
-		if rec.TemporaryPath == "" {
-			rec.TemporaryPath = tempPath
-		}
-		rec.FinalPath = finalPath
+	if found && existing.TemporaryPath == tempPath && existing.Status != domain.DownloadCompleted && existing.ErrorCode != string(apperr.CodeCorrupted) {
+		rec.Offset, rec.Length, rec.ETag = existing.Offset, existing.Length, existing.ETag
 	}
 	if err := m.save(ctx, &rec); err != nil {
 		return rec, err
@@ -534,11 +571,6 @@ func (m *Manager) runLocked(ctx context.Context, id, workID string, candidate do
 	rec.ErrorCode = ""
 	if err := m.save(ctx, &rec); err != nil {
 		return rec, err
-	}
-
-	// Prepare temp for resume or restart.
-	if err := m.prepareTemp(&rec); err != nil {
-		return m.fail(ctx, &rec, err)
 	}
 
 	rec.Status = domain.DownloadDownloading
@@ -575,31 +607,22 @@ func (m *Manager) prepareTemp(rec *domain.DownloadRecord) error {
 	if temp == "" {
 		return apperr.New(apperr.CodeInternal, "temporary path is empty")
 	}
-	size, err := fileSize(temp)
-	if err != nil {
-		if os.IsNotExist(err) {
-			rec.Offset = 0
-			return nil
-		}
-		return apperr.Wrap(apperr.CodeStorage, "stat temporary file", err)
-	}
-	// Resume only if tmp exists, persisted offset equals file size, and ETag is strong.
-	if size > 0 && rec.Offset == size && isStrongETag(rec.ETag) {
+	info, err := os.Lstat(temp)
+	if os.IsNotExist(err) {
+		resetPartial(rec)
 		return nil
 	}
-	// Truncate / restart.
-	if err := os.Remove(temp); err != nil && !os.IsNotExist(err) {
-		return apperr.Wrap(apperr.CodeStorage, "remove temporary file", err)
+	if err != nil {
+		return apperr.Wrap(apperr.CodeStorage, "stat temporary file", err)
 	}
-	rec.Offset = 0
-	// Keep ETag for If-Range only when strong; otherwise clear.
-	if !isStrongETag(rec.ETag) {
-		rec.ETag = ""
-	} else if size != rec.Offset {
-		// Offset mismatch: clear etag to force full object when server ignores range carefully.
-		// Spec: otherwise truncate/restart. Keep strong ETag so If-Range can still short-circuit.
+	if !info.Mode().IsRegular() {
+		return apperr.New(apperr.CodePolicyDenied, "invalid partial file")
 	}
-	return nil
+	size := info.Size()
+	if size > 0 && rec.Offset == size && size <= m.maxBytes && (rec.Length == 0 || size <= rec.Length) && isStrongETag(rec.ETag) {
+		return nil
+	}
+	return m.truncateTemp(rec)
 }
 
 func (m *Manager) validateAndHash(ctx context.Context, rec *domain.DownloadRecord) (string, error) {
@@ -615,8 +638,14 @@ func (m *Manager) validateAndHash(ctx context.Context, rec *domain.DownloadRecor
 	if err := m.validator.Validate(temp); err != nil {
 		return "", err
 	}
-	sum, _, err := hashFile(temp)
-	return sum, err
+	sum, size, err := hashFile(temp)
+	if err != nil {
+		return "", err
+	}
+	if size != rec.Offset || size != rec.Length {
+		return "", apperr.New(apperr.CodeCorrupted, "download length changed before publication")
+	}
+	return sum, ctx.Err()
 }
 
 func (m *Manager) finalize(ctx context.Context, rec *domain.DownloadRecord, sha string) (domain.DownloadRecord, error) {
@@ -639,6 +668,9 @@ func (m *Manager) finalize(ctx context.Context, rec *domain.DownloadRecord, sha 
 		} else {
 			// Different content: choose deterministic name-<first8sha>.pdf without overwrite.
 			alt := conflictPath(target, sha)
+			if err := checkRegularFile(alt); err != nil {
+				return *rec, err
+			}
 			if fileExists(alt) {
 				altSHA, _, err := hashFile(alt)
 				if err == nil && altSHA == sha {

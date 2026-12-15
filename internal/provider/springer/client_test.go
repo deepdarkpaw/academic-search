@@ -6,10 +6,25 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"academic-search/internal/domain"
 	"academic-search/internal/provider"
 )
+
+func TestOAMetadataDistinguishesArticleAndPDF(t *testing.T) {
+	record := springerRecord{OpenAccess: true}
+	for _, format := range []string{"html", "pdf"} {
+		record.URL = append(record.URL, struct {
+			Format string `json:"format"`
+			Value  string `json:"value"`
+		}{format, "https://example.org/article." + format})
+	}
+	cs := mapWork(record, time.Now()).FullTextCandidates
+	if len(cs) != 2 || cs[0].LandingPageURL == "" || cs[0].URL != "" || cs[1].Rights.Access != domain.AccessFreeToRead {
+		t.Fatalf("candidates=%+v", cs)
+	}
+}
 
 func TestSearchBasicPlanClampsPageSize(t *testing.T) {
 	var got *http.Request
@@ -31,5 +46,8 @@ func TestSearchBasicPlanClampsPageSize(t *testing.T) {
 	}
 	if len(page.Works) != 1 || page.Works[0].FullTextCandidates[0].ArtifactKind != domain.ArtifactPDF {
 		t.Fatalf("works=%#v", page.Works)
+	}
+	if page.Works[0].FullTextCandidates[0].Rights.Access != domain.AccessUnknown {
+		t.Fatal("PDF format alone should not imply public access")
 	}
 }

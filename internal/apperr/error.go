@@ -17,6 +17,7 @@ const (
 	CodeNotPDF                      Code = "not_pdf"
 	CodeChangedRemote               Code = "changed_remote"
 	CodeCorrupted                   Code = "corrupted"
+	CodeInterrupted                 Code = "interrupted"
 	CodePolicyDenied                Code = "policy_denied"
 	CodeSyntheticDNS                Code = "synthetic_dns"
 	CodeUpstreamRejected            Code = "upstream_rejected"

@@ -16,14 +16,17 @@ import (
 	"academic-search/internal/provider/htmlx"
 )
 
-// isStrongETag reports whether etag is a non-empty strong entity tag.
+// isStrongETag accepts the quoted opaque-tag syntax from RFC 9110 §8.8.3.
+// A weak validator or arbitrary text is never suitable for If-Range.
 func isStrongETag(etag string) bool {
 	etag = strings.TrimSpace(etag)
-	if etag == "" {
+	if len(etag) < 2 || etag[0] != '"' || etag[len(etag)-1] != '"' {
 		return false
 	}
-	if strings.HasPrefix(etag, "W/") || strings.HasPrefix(etag, "w/") {
-		return false
+	for i := 1; i < len(etag)-1; i++ {
+		if b := etag[i]; b < 0x21 || b == '"' || b == 0x7f {
+			return false
+		}
 	}
 	return true
 }

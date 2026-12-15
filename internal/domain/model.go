@@ -24,6 +24,7 @@ const (
 	ProviderScienceDirect Provider = "sciencedirect"
 	ProviderDOAJ          Provider = "doaj"
 	ProviderJStage        Provider = "jstage"
+	ProviderDOI           Provider = "doi.org" // Canonical resolver, not a metadata search source.
 )
 
 // Author is a normalized paper author.

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -95,13 +97,29 @@ func (s *Service) FindFullText(ctx context.Context, work domain.Work, verify boo
 		}
 	}
 
+	// A DOI can be registered outside the metadata indexes (for example,
+	// Chinese journal articles). Resolve it at the official resolver instead
+	// of interpreting an empty metadata result as absence of a public PDF.
+	if len(candidates) == 0 && doiOK && s.pdfResolver != nil {
+		for _, segment := range strings.Split(doi, "/") {
+			if segment == "." || segment == ".." || strings.Contains(segment, `\`) {
+				return FullTextOutput{}, apperr.New(apperr.CodeInvalidArgument, "invalid DOI path segment")
+			}
+		}
+		landing := url.URL{Scheme: "https", Host: "doi.org", Path: "/" + doi}
+		candidates = append(candidates, domain.FullTextCandidate{
+			Provider: domain.ProviderDOI, LandingPageURL: landing.String(), ArtifactKind: domain.ArtifactLanding,
+			Version: domain.VersionUnknown, Auth: domain.AuthNone, Rights: domain.RightsStatus{Access: domain.AccessUnknown},
+		})
+	}
 	ranked := dedupeCandidates(access.RankCandidates(candidates, s.credentials))
 	if s.pdfResolver != nil && len(ranked) > 0 && (verify || !access.Evaluate(ranked[0], s.credentials).Allowed) {
-		verified, errs := s.resolvePublicPDF(ctx, doi, ranked)
+		verified, errs := s.resolvePublicPDF(ctx, workID, doi, ranked)
 		failures = append(failures, errs...)
 		if verified != nil {
-			ranked = dedupeCandidates(append([]domain.FullTextCandidate{*verified}, ranked...))
+			ranked = append([]domain.FullTextCandidate{*verified}, ranked...)
 		}
+		ranked = dedupeCandidates(access.RankCandidates(ranked, s.credentials))
 	}
 	if ranked == nil {
 		ranked = []domain.FullTextCandidate{}
@@ -115,22 +133,30 @@ func (s *Service) FindFullText(ctx context.Context, work domain.Work, verify boo
 
 // resolvePublicPDF is bounded even if an upstream record has many locations.
 // Only the resolver can establish public readability for an unknown link.
-func (s *Service) resolvePublicPDF(ctx context.Context, doi string, candidates []domain.FullTextCandidate) (*domain.FullTextCandidate, []ProviderFailure) {
+func (s *Service) resolvePublicPDF(ctx context.Context, workID, doi string, candidates []domain.FullTextCandidate) (*domain.FullTextCandidate, []ProviderFailure) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var failures []ProviderFailure
-	for _, cand := range candidates {
+	for i, cand := range candidates {
 		if len(failures) >= 3 || ctx.Err() != nil {
 			break
 		}
 		kind := cand.ResolvedArtifactKind()
 		if cand.RequiresCredentials() || cand.Rights.Access == domain.AccessSubscription || cand.Rights.Access == domain.AccessOfficialAPI ||
-			(kind != domain.ArtifactPDF && kind != domain.ArtifactLanding) {
+			(kind != domain.ArtifactPDF && kind != domain.ArtifactLanding && kind != domain.ArtifactHTML) {
 			continue
 		}
 		verified, err := s.pdfResolver.ResolvePublicPDF(ctx, doi, cand)
 		if err != nil {
-			failures = append(failures, providerFailure(cand.Provider, "resolve_pdf", err, PDFErrorMessage(apperr.CodeOf(err))))
+			code := pdfErrorCode(err)
+			failures = append(failures, ProviderFailure{Provider: cand.Provider, Operation: "resolve_pdf", Code: code, Message: PDFErrorMessage(code)})
+			if cand.PDFVerified {
+				// A failed recheck must not keep an old verification ahead of a
+				// newly verified copy in the automatic download selection.
+				s.revokeVerifiedURL(workID, doi, cand.URL)
+				candidates[i].PDFVerified = false
+				candidates[i].Rights = domain.RightsStatus{Access: domain.AccessUnknown, Evidence: "PDF recheck failed"}
+			}
 			continue
 		}
 		return &verified, failures
@@ -190,10 +216,17 @@ func (s *Service) DownloadPDF(ctx context.Context, workID string, candidate doma
 
 	rec, err := s.downloader.Download(ctx, workID, candidate, name, cloneCredentials(s.credentials))
 	if err != nil {
-		code := apperr.CodeOf(err)
+		code := pdfErrorCode(err)
 		return domain.DownloadRecord{}, apperr.New(code, PDFErrorMessage(code))
 	}
 	return rec, nil
+}
+
+func pdfErrorCode(err error) apperr.Code {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return apperr.CodeInterrupted
+	}
+	return apperr.CodeOf(err)
 }
 
 // PDFErrorMessage exposes a stable explanation without upstream bodies or URLs.
@@ -215,6 +248,16 @@ func PDFErrorMessage(code apperr.Code) string {
 		return "the source rejected this PDF request (HTTP 406); use a verified repository copy if available"
 	case apperr.CodeCorrupted:
 		return "PDF structure or completeness check failed"
+	case apperr.CodeInterrupted:
+		return "transfer interrupted or timed out; retry the same candidate and filename to resume when supported"
+	case apperr.CodeRateLimited:
+		return "source rate limited the request; retry later"
+	case apperr.CodePaywalled:
+		return "the publisher requires paid access"
+	case apperr.CodeStorage:
+		return "check the download directory, disk space and database permissions"
+	case apperr.CodeInvalidArgument:
+		return "check the work ID, filename and configured file size limit"
 	default:
 		return "could not retrieve a PDF from this source"
 	}
@@ -297,6 +340,16 @@ func (s *Service) knownCandidates(workID string) []domain.FullTextCandidate {
 		}
 	}
 	return out
+}
+
+func (s *Service) revokeVerifiedURL(workID, doi, target string) {
+	s.candidateMu.Lock()
+	defer s.candidateMu.Unlock()
+	for key, entry := range s.candidates {
+		if (entry.workID == workID || (doi != "" && entry.workID == "doi:"+doi)) && entry.candidate.PDFVerified && entry.candidate.URL == target {
+			delete(s.candidates, key)
+		}
+	}
 }
 
 func (s *Service) isKnownCandidate(workID string, candidate domain.FullTextCandidate) bool {

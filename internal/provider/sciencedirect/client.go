@@ -232,9 +232,9 @@ func mapWork(entry sdEntry, retrieved time.Time, entitled bool) domain.Work {
 		auth := domain.AuthAPIKey
 		required := []domain.AuthRequirement{domain.AuthAPIKey}
 		access := domain.AccessOfficialAPI
-		if open {
-			access = domain.AccessOpenLicense
-		} else {
+		// The search API's open flag is not a license. This endpoint
+		// still requires the provider's API key even for an OA paper.
+		if !open {
 			required = append(required, domain.AuthInstitutionToken)
 			auth = domain.AuthInstitutionToken
 		}

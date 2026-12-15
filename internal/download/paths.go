@@ -53,6 +53,26 @@ func pathWithinRoot(root, target string) bool {
 	return true
 }
 
+// partialPath isolates resumable bytes by work, source URL and destination.
+// A second paper or version using the same filename must never reuse them.
+func partialPath(root, id string) string {
+	return filepath.Join(root, "academic-"+id+".pdf.tmp")
+}
+
+func checkRegularFile(path string) error {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return apperr.Wrap(apperr.CodeStorage, "inspect download path", err)
+	}
+	if !info.Mode().IsRegular() {
+		return apperr.New(apperr.CodePolicyDenied, "download path must be a regular file")
+	}
+	return nil
+}
+
 // conflictPath returns a deterministic alternate final path using the first 8 hex of sha.
 func conflictPath(finalPath, shaHex string) string {
 	ext := filepath.Ext(finalPath)
