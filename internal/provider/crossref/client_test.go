@@ -143,9 +143,10 @@ func TestSearchMapsWorkFields(t *testing.T) {
 			"next-cursor": "n1",
 			"items": []any{
 				map[string]any{
-					"DOI":   "https://doi.org/10.1000/ABC.1",
-					"URL":   "https://api.crossref.org/works/10.1000/abc.1",
-					"title": []string{"", "  First Title  ", "ignored"},
+					"DOI":             "https://doi.org/10.1000/ABC.1",
+					"URL":             "https://api.crossref.org/works/10.1000/abc.1",
+					"title":           []string{"", "  First Title  ", "ignored"},
+					"container-title": []string{"", "  ACS Nano  "},
 					"author": []any{
 						map[string]any{
 							"given":  "Ada",
@@ -220,8 +221,8 @@ func TestSearchMapsWorkFields(t *testing.T) {
 	if work.ID != "doi:10.1000/abc.1" {
 		t.Fatalf("ID = %q", work.ID)
 	}
-	if work.Title != "First Title" {
-		t.Fatalf("Title = %q", work.Title)
+	if work.Title != "First Title" || work.VenueName != "ACS Nano" {
+		t.Fatalf("title = %q, journal = %q", work.Title, work.VenueName)
 	}
 	if work.Year != 2019 {
 		t.Fatalf("Year = %d", work.Year)

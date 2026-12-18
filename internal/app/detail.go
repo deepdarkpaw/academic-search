@@ -52,6 +52,7 @@ func (s *Service) GetPaper(ctx context.Context, id Identifier) (domain.Work, err
 		if err != nil {
 			return domain.Work{}, mapDetailError(err, "ieee detail failed")
 		}
+		s.resolveWorkVenue(&work)
 		s.registerWorkCandidates(work)
 		return cloneWork(work), nil
 	case "arxiv":

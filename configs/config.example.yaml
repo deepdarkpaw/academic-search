@@ -1,6 +1,6 @@
 server:
   name: academic-search
-  version: 0.3.1
+  version: 0.4.0
 
 paths:
   data_root: data

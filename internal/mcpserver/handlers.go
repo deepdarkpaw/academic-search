@@ -81,11 +81,11 @@ func (h *handlers) getPaper(ctx context.Context, _ mcp.CallToolRequest, in GetPa
 	return toolSuccess(PaperFromWork(work))
 }
 
-func (h *handlers) listVenues(_ context.Context, _ mcp.CallToolRequest, _ ListVenuesInput) (ToolResult[ListVenuesOutput], error) {
+func (h *handlers) listVenues(_ context.Context, _ mcp.CallToolRequest, in ListVenuesInput) (ToolResult[ListVenuesOutput], error) {
 	if h.service == nil {
 		return toolFailure[ListVenuesOutput](apperr.CodeInternal, msgListVenuesFailed)
 	}
-	return toolSuccess(ListVenuesOutput{Venues: h.service.ListVenues()})
+	return toolSuccess(ListVenuesOutput{Venues: h.service.ListVenues(in.Query)})
 }
 
 func (h *handlers) findFullText(ctx context.Context, _ mcp.CallToolRequest, in FindFullTextInput) (ToolResult[app.FullTextOutput], error) {

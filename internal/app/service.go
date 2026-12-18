@@ -275,12 +275,12 @@ func New(opts Options) (*Service, error) {
 	}, nil
 }
 
-// ListVenues returns defensive venue copies from the registry.
-func (s *Service) ListVenues() []domain.Venue {
+// ListVenues returns the matching catalog entries, or all journals for an empty query.
+func (s *Service) ListVenues(query string) []domain.Venue {
 	if s == nil || s.venues == nil {
 		return nil
 	}
-	return s.venues.List()
+	return s.venues.Find(query)
 }
 
 // Status returns defensive copies of configured provider statuses in stable order.

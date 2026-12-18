@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -88,12 +89,38 @@ func New(venues []domain.Venue) (*Registry, error) {
 
 // List returns venues sorted by ID as defensive copies.
 func (r *Registry) List() []domain.Venue {
+	return r.Find("")
+}
+
+// Find looks up a catalog entry or, for incomplete names, returns matching
+// titles in ID order. Paper searches use Resolve, never substring matching.
+func (r *Registry) Find(query string) []domain.Venue {
 	if r == nil {
 		return nil
 	}
-	out := make([]domain.Venue, 0, len(r.sorted))
+	query = strings.TrimSpace(query)
+	var matches map[string]bool
+	if query != "" {
+		if v, ok := r.Resolve(query); ok {
+			return []domain.Venue{v}
+		}
+		query = strings.ToLower(query)
+		matches = make(map[string]bool)
+		for key, id := range r.byKey {
+			if strings.Contains(strings.ToLower(key), query) {
+				matches[id] = true
+			}
+		}
+	}
+	size := len(r.sorted)
+	if matches != nil {
+		size = len(matches)
+	}
+	out := make([]domain.Venue, 0, size)
 	for _, id := range r.sorted {
-		out = append(out, cloneVenue(r.byID[id]))
+		if matches == nil || matches[id] {
+			out = append(out, cloneVenue(r.byID[id]))
+		}
 	}
 	return out
 }
@@ -214,6 +241,18 @@ func normalizeVenue(raw domain.Venue) (domain.Venue, error) {
 		platforms = append(platforms, p)
 	}
 
+	var indexes []string
+	for _, value := range raw.Indexes {
+		index := strings.ToLower(strings.TrimSpace(value))
+		if index != "scie" && index != "ei" {
+			return domain.Venue{}, fmt.Errorf("unknown journal index %q; use scie or ei", value)
+		}
+		if slices.Contains(indexes, index) {
+			return domain.Venue{}, fmt.Errorf("duplicate journal index %q", index)
+		}
+		indexes = append(indexes, index)
+	}
+
 	return domain.Venue{
 		ID:           id,
 		Name:         name,
@@ -222,6 +261,7 @@ func normalizeVenue(raw domain.Venue) (domain.Venue, error) {
 		Publisher:    publisher,
 		Platforms:    platforms,
 		Group:        strings.TrimSpace(raw.Group),
+		Indexes:      indexes,
 		Homepage:     homepage,
 		CoverageNote: strings.TrimSpace(raw.CoverageNote),
 		Target:       raw.Target,
@@ -268,14 +308,9 @@ func (r *Registry) putKey(key, id string) error {
 
 func cloneVenue(v domain.Venue) domain.Venue {
 	out := v
-	if v.Aliases != nil {
-		out.Aliases = append([]string(nil), v.Aliases...)
-	}
-	if v.ISSNs != nil {
-		out.ISSNs = append([]string(nil), v.ISSNs...)
-	}
-	if v.Platforms != nil {
-		out.Platforms = append([]string(nil), v.Platforms...)
-	}
+	out.Aliases = slices.Clone(v.Aliases)
+	out.ISSNs = slices.Clone(v.ISSNs)
+	out.Platforms = slices.Clone(v.Platforms)
+	out.Indexes = slices.Clone(v.Indexes)
 	return out
 }

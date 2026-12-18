@@ -1,3 +1,7 @@
+# Journal-level positive matches by ISSN/eISSN, not individual article coverage.
+# scie: JCR 2025 Web of Science field (2026-06-17, via ShowJCR; excludes ESCI).
+# ei: Elsevier Compendex Source List 2026-08-07, SERIALS / Journal only.
+# See README for provenance. An absent tag means unconfirmed in this snapshot.
 venues:
   - id: optics-letters
     name: Optics Letters
@@ -10,6 +14,7 @@ venues:
     publisher: Optica
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: optics-express
@@ -22,6 +27,7 @@ venues:
     publisher: Optica
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: photonics-research
@@ -34,6 +40,7 @@ venues:
     publisher: Optica / Chinese Laser Press
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: applied-optics
@@ -49,6 +56,7 @@ venues:
     publisher: Optica
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: ieee-journal-of-quantum-electronics
@@ -63,6 +71,7 @@ venues:
     publisher: IEEE
     platforms:
       - ieee-xplore
+    indexes: [scie, ei]
     target: true
 
   - id: ieee-journal-of-selected-topics-in-quantum-electronics
@@ -77,6 +86,7 @@ venues:
     publisher: IEEE
     platforms:
       - ieee-xplore
+    indexes: [scie, ei]
     target: true
 
   - id: ieee-photonics-technology-letters
@@ -91,6 +101,7 @@ venues:
     publisher: IEEE
     platforms:
       - ieee-xplore
+    indexes: [scie, ei]
     target: true
 
   - id: ieee-photonics-journal
@@ -104,6 +115,7 @@ venues:
     publisher: IEEE
     platforms:
       - ieee-xplore
+    indexes: [scie, ei]
     target: true
 
   - id: high-power-laser-science-and-engineering
@@ -117,6 +129,7 @@ venues:
     publisher: Cambridge University Press / Chinese Laser Press
     platforms:
       - cambridge-core
+    indexes: [scie, ei]
     target: true
 
   - id: chinese-journal-of-lasers
@@ -130,6 +143,7 @@ venues:
     publisher: Chinese Laser Press
     platforms:
       - opticsjournal
+    indexes: [ei]
     target: true
 
   - id: acta-optica-sinica
@@ -143,6 +157,7 @@ venues:
     publisher: Chinese Laser Press
     platforms:
       - opticsjournal
+    indexes: [ei]
     target: true
 
   - id: laser-and-optoelectronics-progress
@@ -156,6 +171,7 @@ venues:
     publisher: Chinese Laser Press
     platforms:
       - opticsjournal
+    indexes: [ei]
     target: true
 
   - id: acta-photonica-sinica
@@ -169,6 +185,7 @@ venues:
     publisher: Chinese Laser Press
     platforms:
       - opticsjournal
+    indexes: [ei]
     target: true
 
   - id: high-power-laser-and-particle-beams
@@ -196,6 +213,7 @@ venues:
     publisher: Chinese Society of Astronautics
     platforms:
       - sciengine
+    indexes: [ei]
     target: true
 
   - id: optical-engineering
@@ -210,6 +228,7 @@ venues:
     publisher: SPIE
     platforms:
       - spie
+    indexes: [scie, ei]
     target: true
 
   - id: optica
@@ -221,6 +240,7 @@ venues:
     publisher: Optica
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: josa-a
@@ -238,6 +258,7 @@ venues:
     publisher: Optica
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: josa-b
@@ -253,6 +274,7 @@ venues:
     publisher: Optica
     platforms:
       - optica
+    indexes: [scie, ei]
     target: true
 
   - id: chinese-optics-letters
@@ -267,6 +289,7 @@ venues:
     platforms:
       - optica
       - opticsjournal
+    indexes: [scie, ei]
     target: true
 
   - id: optics-and-laser-technology
@@ -281,6 +304,7 @@ venues:
     publisher: Elsevier
     platforms:
       - sciencedirect
+    indexes: [scie, ei]
     target: true
 
   - id: optics-and-lasers-in-engineering
@@ -295,6 +319,7 @@ venues:
     publisher: Elsevier
     platforms:
       - sciencedirect
+    indexes: [scie, ei]
     target: true
 
   - id: optics-communications
@@ -307,6 +332,7 @@ venues:
     publisher: Elsevier
     platforms:
       - sciencedirect
+    indexes: [scie, ei]
     target: true
 
   - id: optics-and-precision-engineering
@@ -320,6 +346,7 @@ venues:
     publisher: Changchun Institute of Optics, Fine Mechanics and Physics / China Instrument and Control Society
     platforms:
       - eope
+    indexes: [ei]
     target: true
 
   - id: journal-of-applied-optics
@@ -335,6 +362,1205 @@ venues:
       - yygx
     target: true
 
+  # Photonics, optical materials, imaging, and fiber optics.
+  - id: nature-photonics
+    name: Nature Photonics
+    aliases: [Nat. Photonics, Nat Photonics, 自然光子学]
+    issns: [1749-4885, 1749-4893]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: light-science-and-applications
+    name: "Light: Science & Applications"
+    aliases: ["Light: Science and Applications", Light Sci. Appl., LSA, 光科学与应用]
+    issns: [2095-5545, 2047-7538]
+    publisher: Springer Nature / CIOMP
+    platforms: [springer, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: advanced-photonics
+    name: Advanced Photonics
+    aliases: [Adv. Photonics, 先进光子学]
+    issns: [2577-5421]
+    publisher: SPIE / Chinese Laser Press
+    platforms: [spie, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: advances-in-optics-and-photonics
+    name: Advances in Optics and Photonics
+    aliases: [Adv. Opt. Photon., AOP]
+    issns: [1943-8206]
+    publisher: Optica
+    platforms: [optica]
+    indexes: [scie, ei]
+    target: true
+  - id: biomedical-optics-express
+    name: Biomedical Optics Express
+    aliases: [Biomed. Opt. Express, BOE]
+    issns: [2156-7085]
+    publisher: Optica
+    platforms: [optica, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: optical-materials-express
+    name: Optical Materials Express
+    aliases: [Opt. Mater. Express, OME]
+    issns: [2159-3930]
+    publisher: Optica
+    platforms: [optica, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-lightwave-technology
+    name: Journal of Lightwave Technology
+    aliases: [J. Lightwave Technol., JLT, IEEE JLT, 光波技术杂志]
+    issns: [0733-8724, 1558-2213]
+    publisher: IEEE / Optica
+    platforms: [ieee-xplore, optica]
+    indexes: [scie, ei]
+    target: true
+  - id: acs-photonics
+    name: ACS Photonics
+    aliases: [ACS Photon.]
+    issns: [2330-4022]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: laser-and-photonics-reviews
+    name: Laser & Photonics Reviews
+    aliases: [Laser and Photonics Reviews, Laser Photonics Rev., LPR]
+    issns: [1863-8880, 1863-8899]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: nanophotonics
+    name: Nanophotonics
+    aliases: [纳米光子学]
+    issns: [2192-8606, 2192-8614]
+    publisher: Wiley
+    platforms: [wiley, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: applied-physics-b
+    name: Applied Physics B
+    aliases: ["Applied Physics B: Lasers and Optics", Appl. Phys. B, APB]
+    issns: [0946-2171, 1432-0649]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-biomedical-optics
+    name: Journal of Biomedical Optics
+    aliases: [J. Biomed. Opt., JBO]
+    issns: [1083-3668, 1560-2281]
+    publisher: SPIE
+    platforms: [spie, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-optics
+    name: Journal of Optics
+    aliases: [J. Opt., IOP Journal of Optics]
+    issns: [2040-8978, 2040-8986]
+    publisher: IOP Publishing
+    platforms: [iopscience]
+    indexes: [scie, ei]
+    target: true
+  - id: photonics
+    name: Photonics
+    aliases: [MDPI Photonics]
+    issns: [2304-6732]
+    publisher: MDPI
+    platforms: [mdpi, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: photonix
+    name: PhotoniX
+    aliases: [PhotoniX (Springer)]
+    issns: [2662-1991]
+    publisher: Springer Nature
+    platforms: [springer, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: opto-electronic-advances
+    name: Opto-Electronic Advances
+    aliases: [Opto-Electron. Adv., OEA, 光电进展]
+    issns: [2096-4579, 2097-3993]
+    publisher: Institute of Optics and Electronics, Chinese Academy of Sciences
+    platforms: [oejournal, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: advanced-optical-materials
+    name: Advanced Optical Materials
+    aliases: [Adv. Opt. Mater., AOM]
+    issns: [2195-1071]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: optical-materials
+    name: Optical Materials
+    aliases: [Opt. Mater., 光学材料]
+    issns: [0925-3467, 1873-1252]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: optical-review
+    name: Optical Review
+    aliases: [Opt. Rev.]
+    issns: [1340-6000, 1349-9432]
+    publisher: Springer Nature / Optical Society of Japan
+    platforms: [springer]
+    indexes: [scie]
+    target: true
+  - id: chinese-optics
+    name: 中国光学（中英文）
+    aliases: [中国光学, 中国光学(中英文), Chinese Optics, Chin. Opt.]
+    issns: [2097-1842, 2095-1531]
+    publisher: Changchun Institute of Optics, Fine Mechanics and Physics
+    platforms: [chineseoptics]
+    indexes: [ei]
+    target: true
+
+  - id: optical-fiber-technology
+    name: Optical Fiber Technology
+    aliases: [Opt. Fiber Technol., OFT]
+    issns: [1068-5200, 1095-9912]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-modern-optics
+    name: Journal of Modern Optics
+    aliases: [J. Mod. Opt., JMO]
+    issns: [0950-0340, 1362-3044]
+    publisher: Taylor & Francis
+    platforms: [tandfonline]
+    indexes: [scie, ei]
+    target: true
+  - id: infrared-physics-and-technology
+    name: Infrared Physics & Technology
+    aliases: [Infrared Physics and Technology, Infrared Phys. Technol.]
+    issns: [1350-4495, 1879-0275]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-luminescence
+    name: Journal of Luminescence
+    aliases: [J. Lumin., J. Luminesc.]
+    issns: [0022-2313, 1872-7883]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-laser-applications
+    name: Journal of Laser Applications
+    aliases: [J. Laser Appl., JLA]
+    issns: [1042-346X, 1938-1387]
+    publisher: Laser Institute of America / AIP Publishing
+    platforms: [aip]
+    indexes: [scie, ei]
+    target: true
+  - id: laser-physics-letters
+    name: Laser Physics Letters
+    aliases: [Laser Phys. Lett., LPL]
+    issns: [1612-2011, 1612-202X]
+    publisher: IOP Publishing
+    platforms: [iopscience]
+    indexes: [scie]
+    target: true
+  - id: journal-of-infrared-and-millimeter-waves
+    name: 红外与毫米波学报
+    aliases: [Journal of Infrared and Millimeter Waves, JIMW]
+    issns: [1001-9014]
+    publisher: Shanghai Institute of Technical Physics / Chinese Optical Society
+    platforms: [jirmw]
+    indexes: [scie, ei]
+    target: true
+  - id: spectroscopy-and-spectral-analysis
+    name: 光谱学与光谱分析
+    aliases: [Spectroscopy and Spectral Analysis, Guang Pu Xue Yu Guang Pu Fen Xi]
+    issns: [1000-0593]
+    publisher: Chinese Optical Society
+    platforms: [gpxygpfx]
+    indexes: [scie, ei]
+    target: true
+
+  # Chemistry, catalysis, electrochemistry, and chemical engineering.
+  - id: journal-of-the-american-chemical-society
+    name: Journal of the American Chemical Society
+    aliases: [JACS, J. Am. Chem. Soc., 美国化学会志]
+    issns: [0002-7863, 1520-5126]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: angewandte-chemie-international-edition
+    name: Angewandte Chemie International Edition
+    aliases: [Angew. Chem. Int. Ed., Angew Chem Int Ed, ACIE, 德国应用化学国际版]
+    issns: [1433-7851, 1521-3773]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: nature-chemistry
+    name: Nature Chemistry
+    aliases: [Nat. Chem., 自然化学]
+    issns: [1755-4330, 1755-4349]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie]
+    target: true
+  - id: chemical-reviews
+    name: Chemical Reviews
+    aliases: [Chem. Rev., 化学评论]
+    issns: [0009-2665, 1520-6890]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: chemical-society-reviews
+    name: Chemical Society Reviews
+    aliases: [Chem. Soc. Rev., CSR]
+    issns: [0306-0012, 1460-4744]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: chemical-science
+    name: Chemical Science
+    aliases: [Chem. Sci.]
+    issns: [2041-6520, 2041-6539]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: chemical-communications
+    name: Chemical Communications
+    aliases: [Chem. Commun., ChemComm]
+    issns: [1359-7345, 1364-548X]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: analytical-chemistry
+    name: Analytical Chemistry
+    aliases: [Anal. Chem., ACS Analytical Chemistry]
+    issns: [0003-2700, 1520-6882]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: acs-catalysis
+    name: ACS Catalysis
+    aliases: [ACS Catal.]
+    issns: [2155-5435]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-organic-chemistry
+    name: The Journal of Organic Chemistry
+    aliases: [Journal of Organic Chemistry, J. Org. Chem., JOC]
+    issns: [0022-3263, 1520-6904]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: inorganic-chemistry
+    name: Inorganic Chemistry
+    aliases: [Inorg. Chem.]
+    issns: [0020-1669, 1520-510X]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-physical-chemistry-letters
+    name: The Journal of Physical Chemistry Letters
+    aliases: [Journal of Physical Chemistry Letters, J. Phys. Chem. Lett., JPCL]
+    issns: [1948-7185]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-physical-chemistry-c
+    name: The Journal of Physical Chemistry C
+    aliases: [Journal of Physical Chemistry C, J. Phys. Chem. C, JPCC]
+    issns: [1932-7447, 1932-7455]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-chemical-physics
+    name: The Journal of Chemical Physics
+    aliases: [Journal of Chemical Physics, J. Chem. Phys., JCP]
+    issns: [0021-9606, 1089-7690]
+    publisher: AIP Publishing
+    platforms: [aip]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-chemistry-chemical-physics
+    name: Physical Chemistry Chemical Physics
+    aliases: [Phys. Chem. Chem. Phys., PCCP]
+    issns: [1463-9076, 1463-9084]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: chemical-engineering-journal
+    name: Chemical Engineering Journal
+    aliases: [Chem. Eng. J., CEJ]
+    issns: [1385-8947, 1873-3212]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: electrochimica-acta
+    name: Electrochimica Acta
+    aliases: [Electrochim. Acta]
+    issns: [0013-4686, 1873-3859]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: electrochemistry-japan
+    name: Electrochemistry
+    aliases: [Electrochemistry (Japan), ECSJ Electrochemistry]
+    issns: [1344-3542, 2186-2451]
+    publisher: The Electrochemical Society of Japan
+    platforms: [jstage, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: acta-chimica-sinica
+    name: 化学学报
+    aliases: [Acta Chimica Sinica, Acta Chim. Sin.]
+    issns: [0567-7351]
+    publisher: Chinese Chemical Society / Shanghai Institute of Organic Chemistry
+    platforms: [sioc]
+    indexes: [scie]
+    target: true
+  - id: chinese-journal-of-catalysis
+    name: Chinese Journal of Catalysis
+    aliases: [Chin. J. Catal., 催化学报]
+    issns: [0253-9837, 1872-2067]
+    publisher: Science Press / Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+
+  - id: science-china-chemistry
+    name: Science China Chemistry
+    aliases: [Sci. China Chem., Science China-Chemistry]
+    issns: [1674-7291, 1869-1870]
+    publisher: Science China Press / Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: bulletin-of-the-chemical-society-of-japan
+    name: Bulletin of the Chemical Society of Japan
+    aliases: [Bull. Chem. Soc. Jpn., BCSJ, 日本化学会通报]
+    issns: [0009-2673, 1348-0634]
+    publisher: Chemical Society of Japan / Oxford University Press
+    platforms: [oup]
+    indexes: [scie, ei]
+    target: true
+  - id: chinese-journal-of-organic-chemistry
+    name: 有机化学
+    aliases: [Chinese Journal of Organic Chemistry, Chin. J. Org. Chem.]
+    issns: [0253-2786]
+    publisher: Chinese Chemical Society / Shanghai Institute of Organic Chemistry
+    platforms: [sioc]
+    indexes: [scie]
+    target: true
+  - id: acta-polymerica-sinica
+    name: 高分子学报
+    aliases: [Acta Polymerica Sinica, Acta Polym. Sin.]
+    issns: [1000-3304]
+    publisher: Chinese Chemical Society / Institute of Chemistry, Chinese Academy of Sciences
+    platforms: [gfzxb]
+    indexes: [scie]
+    target: true
+  - id: ciesc-journal
+    name: 化工学报
+    aliases: [CIESC Journal, Huagong Xuebao]
+    issns: [0438-1157]
+    publisher: Chemical Industry and Engineering Society of China
+    platforms: [ciesc]
+    indexes: [ei]
+    target: true
+
+  # Physics. The Physical Review series also has pre-2016 ISSNs.
+  - id: physical-review-letters
+    name: Physical Review Letters
+    aliases: [PRL, Phys. Rev. Lett., Phys Rev Lett, 物理评论快报]
+    issns: [0031-9007, 1079-7114]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-a
+    name: Physical Review A
+    aliases: [PRA, Phys. Rev. A, Phys Rev A]
+    issns: [2469-9926, 2469-9934, 1050-2947, 1094-1622, 0556-2791]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-b
+    name: Physical Review B
+    aliases: [PRB, Phys. Rev. B, Phys Rev B]
+    issns: [2469-9950, 2469-9969, 1098-0121, 1550-235X, 0163-1829, 1095-3795]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-c
+    name: Physical Review C
+    aliases: [PRC, Phys. Rev. C, Phys Rev C]
+    issns: [2469-9985, 2469-9993, 0556-2813, 1089-490X]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie]
+    target: true
+  - id: physical-review-d
+    name: Physical Review D
+    aliases: [PRD, Phys. Rev. D, Phys Rev D]
+    issns: [2470-0010, 2470-0029, 1550-7998, 1550-2368, 0556-2821, 1089-4918]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie]
+    target: true
+  - id: physical-review-e
+    name: Physical Review E
+    aliases: [PRE, Phys. Rev. E, Phys Rev E]
+    issns: [2470-0045, 2470-0053, 1539-3755, 1550-2376, 1063-651X, 1095-3787]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-x
+    name: Physical Review X
+    aliases: [PRX, Phys. Rev. X]
+    issns: [2160-3308]
+    publisher: American Physical Society
+    platforms: [aps, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-applied
+    name: Physical Review Applied
+    aliases: [Phys. Rev. Applied, Phys. Rev. Appl., PRApplied]
+    issns: [2331-7019]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-research
+    name: Physical Review Research
+    aliases: [Phys. Rev. Research, Phys. Rev. Res., PRResearch]
+    issns: [2643-1564]
+    publisher: American Physical Society
+    platforms: [aps, doaj]
+    indexes: [ei]
+    target: true
+  - id: reviews-of-modern-physics
+    name: Reviews of Modern Physics
+    aliases: [Rev. Mod. Phys., RMP, 现代物理评论]
+    issns: [0034-6861, 1539-0756]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: nature-physics
+    name: Nature Physics
+    aliases: [Nat. Phys., 自然物理]
+    issns: [1745-2473, 1745-2481]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: applied-physics-letters
+    name: Applied Physics Letters
+    aliases: [Appl. Phys. Lett., APL, 应用物理快报]
+    issns: [0003-6951, 1077-3118]
+    publisher: AIP Publishing
+    platforms: [aip]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-applied-physics
+    name: Journal of Applied Physics
+    aliases: [J. Appl. Phys., JAP]
+    issns: [0021-8979, 1089-7550]
+    publisher: AIP Publishing
+    platforms: [aip]
+    indexes: [scie, ei]
+    target: true
+  - id: new-journal-of-physics
+    name: New Journal of Physics
+    aliases: [New J. Phys., NJP]
+    issns: [1367-2630]
+    publisher: IOP Publishing / Deutsche Physikalische Gesellschaft
+    platforms: [iopscience, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-physics-condensed-matter
+    name: "Journal of Physics: Condensed Matter"
+    aliases: ["J. Phys.: Condens. Matter", Journal of Physics Condensed Matter, JPCM]
+    issns: [0953-8984, 1361-648X]
+    publisher: IOP Publishing
+    platforms: [iopscience]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-physics-d
+    name: "Journal of Physics D: Applied Physics"
+    aliases: ["J. Phys. D: Appl. Phys.", Journal of Physics D, JPhysD]
+    issns: [0022-3727, 1361-6463]
+    publisher: IOP Publishing
+    platforms: [iopscience]
+    indexes: [scie, ei]
+    target: true
+  - id: acta-physica-sinica
+    name: 物理学报
+    aliases: [Acta Physica Sinica, Acta Phys. Sin.]
+    issns: [1000-3290]
+    publisher: Chinese Physical Society / Institute of Physics, Chinese Academy of Sciences
+    platforms: [cps]
+    indexes: [scie, ei]
+    target: true
+  - id: chinese-physics-b
+    name: Chinese Physics B
+    aliases: [Chin. Phys. B, CPB, 中国物理B]
+    issns: [1674-1056, 2058-3834]
+    publisher: Chinese Physical Society / IOP Publishing
+    platforms: [iopscience, cps]
+    indexes: [scie, ei]
+    target: true
+  - id: chinese-physics-letters
+    name: Chinese Physics Letters
+    aliases: [Chin. Phys. Lett., CPL, 中国物理快报]
+    issns: [0256-307X, 1741-3540]
+    publisher: Chinese Physical Society / IOP Publishing
+    platforms: [iopscience, cps]
+    indexes: [scie, ei]
+    target: true
+  - id: japanese-journal-of-applied-physics
+    name: Japanese Journal of Applied Physics
+    aliases: [Jpn. J. Appl. Phys., JJAP, 日本应用物理学杂志]
+    issns: [0021-4922, 1347-4065]
+    publisher: Japan Society of Applied Physics / IOP Publishing
+    platforms: [iopscience]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-the-physical-society-of-japan
+    name: Journal of the Physical Society of Japan
+    aliases: [J. Phys. Soc. Jpn., J. Phys. Soc. Japan, JPSJ]
+    issns: [0031-9015, 1347-4073]
+    publisher: Physical Society of Japan
+    platforms: [jps]
+    indexes: [scie]
+    target: true
+  - id: applied-physics-express
+    name: Applied Physics Express
+    aliases: [Appl. Phys. Express, APEX]
+    issns: [1882-0778, 1882-0786]
+    publisher: Japan Society of Applied Physics / IOP Publishing
+    platforms: [iopscience, doaj]
+    indexes: [scie, ei]
+    target: true
+
+  - id: science-china-physics-mechanics-and-astronomy
+    name: Science China Physics, Mechanics & Astronomy
+    aliases: ["Science China Physics, Mechanics and Astronomy", Sci. China Phys. Mech. Astron., SCPMA]
+    issns: [1674-7348, 1869-1927]
+    publisher: Science China Press / Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-semiconductors
+    name: Journal of Semiconductors
+    aliases: [J. Semicond., JOS, 半导体学报]
+    issns: [1674-4926, 2058-6140]
+    publisher: Institute of Semiconductors, Chinese Academy of Sciences / IOP Publishing
+    platforms: [iopscience]
+    indexes: [ei]
+    target: true
+  - id: chinese-journal-of-luminescence
+    name: 发光学报
+    aliases: [Chinese Journal of Luminescence, Chin. J. Lumin., Faguang Xuebao]
+    issns: [1000-7032, 2097-3195]
+    publisher: Changchun Institute of Optics, Fine Mechanics and Physics / Chinese Physical Society
+    platforms: [cjl]
+    indexes: [ei]
+    target: true
+
+  # Electromagnetism, antennas, microwave engineering, and magnetics.
+  - id: ieee-transactions-on-antennas-and-propagation
+    name: IEEE Transactions on Antennas and Propagation
+    aliases: [IEEE Trans. Antennas Propag., IEEE TAP, IEEE T-AP, TAP, IEEE天线与传播汇刊]
+    issns: [0018-926X, 1558-2221]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-antennas-and-wireless-propagation-letters
+    name: IEEE Antennas and Wireless Propagation Letters
+    aliases: [IEEE Antennas Wirel. Propag. Lett., IEEE AWPL, AWPL]
+    issns: [1536-1225, 1548-5757]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-transactions-on-microwave-theory-and-techniques
+    name: IEEE Transactions on Microwave Theory and Techniques
+    aliases: [IEEE Trans. Microw. Theory Tech., IEEE TMTT, IEEE T-MTT, TMTT, IEEE微波理论与技术汇刊]
+    issns: [0018-9480, 1557-9670]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-transactions-on-electromagnetic-compatibility
+    name: IEEE Transactions on Electromagnetic Compatibility
+    aliases: [IEEE Trans. Electromagn. Compat., IEEE TEMC, IEEE T-EMC, TEMC]
+    issns: [0018-9375, 1558-187X]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-transactions-on-magnetics
+    name: IEEE Transactions on Magnetics
+    aliases: [IEEE Trans. Magn., IEEE TMAG, IEEE T-MAG, TMAG]
+    issns: [0018-9464, 1941-0069]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-transactions-on-terahertz-science-and-technology
+    name: IEEE Transactions on Terahertz Science and Technology
+    aliases: [IEEE Trans. Terahertz Sci. Technol., IEEE TTHZ, TTHZ]
+    issns: [2156-342X, 2156-3446]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-microwave-and-wireless-technology-letters
+    name: IEEE Microwave and Wireless Technology Letters
+    aliases: [IEEE Microw. Wirel. Technol. Lett., IEEE MWTL, MWTL]
+    issns: [2771-957X, 2771-9588]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: progress-in-electromagnetics-research
+    name: Progress In Electromagnetics Research
+    aliases: [PIER, Prog. Electromagn. Res., 电磁学研究进展]
+    issns: [1070-4698, 1559-8985]
+    publisher: The Electromagnetics Academy
+    platforms: [jpier]
+    indexes: [scie, ei]
+    target: true
+  - id: progress-in-electromagnetics-research-b
+    name: Progress In Electromagnetics Research B
+    aliases: [PIER B, Prog. Electromagn. Res. B]
+    issns: [1937-6472]
+    publisher: The Electromagnetics Academy
+    platforms: [jpier]
+    indexes: [ei]
+    target: true
+  - id: progress-in-electromagnetics-research-c
+    name: Progress In Electromagnetics Research C
+    aliases: [PIER C, Prog. Electromagn. Res. C]
+    issns: [1937-8718]
+    publisher: The Electromagnetics Academy
+    platforms: [jpier]
+    indexes: [ei]
+    target: true
+  - id: progress-in-electromagnetics-research-letters
+    name: Progress In Electromagnetics Research Letters
+    aliases: [PIER Letters, PIER L, Prog. Electromagn. Res. Lett.]
+    issns: [1937-6480]
+    publisher: The Electromagnetics Academy
+    platforms: [jpier]
+    indexes: [ei]
+    target: true
+  - id: journal-of-electromagnetic-waves-and-applications
+    name: Journal of Electromagnetic Waves and Applications
+    aliases: [J. Electromagn. Waves Appl., JEMWA]
+    issns: [0920-5071, 1569-3937]
+    publisher: Taylor & Francis
+    platforms: [tandfonline]
+    indexes: [scie, ei]
+    target: true
+  - id: microwave-and-optical-technology-letters
+    name: Microwave and Optical Technology Letters
+    aliases: [Microw. Opt. Technol. Lett., MOTL]
+    issns: [0895-2477, 1098-2760]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: iet-microwaves-antennas-and-propagation
+    name: IET Microwaves, Antennas & Propagation
+    aliases: ["IET Microwaves, Antennas and Propagation", IET Microw. Antennas Propag., IET MAP]
+    issns: [1751-8725, 1751-8733]
+    publisher: IET / Wiley
+    platforms: [wiley, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: radio-science
+    name: Radio Science
+    aliases: [Radio Sci.]
+    issns: [0048-6604, 1944-799X]
+    publisher: American Geophysical Union / Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-magnetism-and-magnetic-materials
+    name: Journal of Magnetism and Magnetic Materials
+    aliases: [J. Magn. Magn. Mater., JMMM]
+    issns: [0304-8853, 1873-4766]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-infrared-millimeter-and-terahertz-waves
+    name: Journal of Infrared, Millimeter, and Terahertz Waves
+    aliases: ["Journal of Infrared, Millimeter and Terahertz Waves", J Infrared Milli Terahz Waves, JIMTW]
+    issns: [1866-6892, 1866-6906]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: ieice-electronics-express
+    name: IEICE Electronics Express
+    aliases: [IEICE Electron. Express, IEICE ELEX, ELEX]
+    issns: [1349-2543]
+    publisher: Institute of Electronics, Information and Communication Engineers
+    platforms: [jstage]
+    indexes: [scie, ei]
+    target: true
+  - id: transactions-of-china-electrotechnical-society
+    name: 电工技术学报
+    aliases: [Transactions of China Electrotechnical Society, TCES, Diangong Jishu Xuebao]
+    issns: [1000-6753]
+    publisher: China Electrotechnical Society
+    platforms: [tces]
+    indexes: [ei]
+    target: true
+  - id: journal-on-communications
+    name: 通信学报
+    aliases: [Journal on Communications, Tongxin Xuebao]
+    issns: [1000-436X, 2097-5562]
+    publisher: China Institute of Communications
+    platforms: [infocomm, doaj]
+    indexes: [ei]
+    target: true
+  - id: acta-electronica-sinica
+    name: 电子学报
+    aliases: [Acta Electronica Sinica, Dianzi Xuebao]
+    issns: [0372-2112]
+    publisher: Chinese Institute of Electronics
+    platforms: [ejournal]
+    indexes: [ei]
+    target: true
+
+  - id: journal-of-electronics-and-information-technology
+    name: 电子与信息学报
+    aliases: [Journal of Electronics & Information Technology, Journal of Electronics and Information Technology, JEIT]
+    issns: [1009-5896]
+    publisher: Aerospace Information Research Institute / National Natural Science Foundation of China
+    platforms: [jeit]
+    indexes: [ei]
+    target: true
+  - id: electromagnetics
+    name: Electromagnetics
+    aliases: [Electromagnetics (Taylor & Francis)]
+    issns: [0272-6343, 1532-527X]
+    publisher: Taylor & Francis
+    platforms: [tandfonline]
+    indexes: [scie, ei]
+    target: true
+  - id: ieee-open-journal-of-antennas-and-propagation
+    name: IEEE Open Journal of Antennas and Propagation
+    aliases: [IEEE Open J. Antennas Propag., IEEE OJAP, OJAP]
+    issns: [2637-6431]
+    publisher: IEEE
+    platforms: [ieee-xplore, doaj]
+    indexes: [ei]
+    target: true
+  - id: ieee-journal-of-microwaves
+    name: IEEE Journal of Microwaves
+    aliases: [IEEE J. Microw., IEEE JMW, JMW]
+    issns: [2692-8388]
+    publisher: IEEE
+    platforms: [ieee-xplore, doaj]
+    indexes: [ei]
+    target: true
+  - id: ieee-transactions-on-electron-devices
+    name: IEEE Transactions on Electron Devices
+    aliases: [IEEE Trans. Electron Devices, IEEE TED, IEEE T-ED]
+    issns: [0018-9383, 1557-9646]
+    publisher: IEEE
+    platforms: [ieee-xplore]
+    indexes: [scie, ei]
+    target: true
+  - id: ieice-transactions-on-electronics
+    name: IEICE Transactions on Electronics
+    aliases: [IEICE Trans. Electron., IEICE-C]
+    issns: [0916-8524, 1745-1353]
+    publisher: Institute of Electronics, Information and Communication Engineers
+    platforms: [jstage]
+    indexes: [scie, ei]
+    target: true
+
+  # Materials, surfaces, condensed matter, and nanoscience.
+  - id: nature-materials
+    name: Nature Materials
+    aliases: [Nat. Mater., Nat Mater, 自然材料]
+    issns: [1476-1122, 1476-4660]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: nature-nanotechnology
+    name: Nature Nanotechnology
+    aliases: [Nat. Nanotechnol., Nat. Nanotech., 自然纳米技术]
+    issns: [1748-3387, 1748-3395]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: advanced-materials
+    name: Advanced Materials
+    aliases: [Adv. Mater., Adv Mater, AM, 先进材料]
+    issns: [0935-9648, 1521-4095]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: advanced-functional-materials
+    name: Advanced Functional Materials
+    aliases: [Adv. Funct. Mater., AFM, 先进功能材料]
+    issns: [1616-301X, 1616-3028]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: advanced-energy-materials
+    name: Advanced Energy Materials
+    aliases: [Adv. Energy Mater., AEM, 先进能源材料]
+    issns: [1614-6832, 1614-6840]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: advanced-science
+    name: Advanced Science
+    aliases: [Adv. Sci., Advanced Science (Weinheim)]
+    issns: [2198-3844]
+    publisher: Wiley
+    platforms: [wiley, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: acs-nano
+    name: ACS Nano
+    issns: [1936-0851, 1936-086X]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: nano-letters
+    name: Nano Letters
+    aliases: [Nano Lett., 纳米快报]
+    issns: [1530-6984, 1530-6992]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: acs-applied-materials-and-interfaces
+    name: ACS Applied Materials & Interfaces
+    aliases: [ACS Applied Materials and Interfaces, ACS Appl. Mater. Interfaces, ACS AMI, ACS AM&I]
+    issns: [1944-8244, 1944-8252]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: chemistry-of-materials
+    name: Chemistry of Materials
+    aliases: [Chem. Mater., 材料化学]
+    issns: [0897-4756, 1520-5002]
+    publisher: American Chemical Society
+    platforms: [acs]
+    indexes: [scie, ei]
+    target: true
+  - id: materials-today
+    name: Materials Today
+    aliases: [Mater. Today, 今日材料]
+    issns: [1369-7021, 1873-4103]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: acta-materialia
+    name: Acta Materialia
+    aliases: [Acta Mater., 材料学报]
+    issns: [1359-6454, 1873-2453]
+    publisher: Acta Materialia Inc. / Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: scripta-materialia
+    name: Scripta Materialia
+    aliases: [Scr. Mater., Scripta Mater.]
+    issns: [1359-6462, 1872-8456]
+    publisher: Acta Materialia Inc. / Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-materials-science
+    name: Journal of Materials Science
+    aliases: [J. Mater. Sci., J Mater Sci]
+    issns: [0022-2461, 1573-4803]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-materials-chemistry-a
+    name: Journal of Materials Chemistry A
+    aliases: [J. Mater. Chem. A, JMCA]
+    issns: [2050-7488, 2050-7496]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-materials-chemistry-b
+    name: Journal of Materials Chemistry B
+    aliases: [J. Mater. Chem. B, JMCB]
+    issns: [2050-750X, 2050-7518]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-materials-chemistry-c
+    name: Journal of Materials Chemistry C
+    aliases: [J. Mater. Chem. C, JMCC]
+    issns: [2050-7526, 2050-7534]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: materials-horizons
+    name: Materials Horizons
+    aliases: [Mater. Horiz.]
+    issns: [2051-6347, 2051-6355]
+    publisher: Royal Society of Chemistry
+    platforms: [rsc]
+    indexes: [scie, ei]
+    target: true
+  - id: carbon
+    name: Carbon
+    aliases: [Carbon (Elsevier)]
+    issns: [0008-6223, 1873-3891]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: small
+    name: Small
+    aliases: [Small (Wiley)]
+    issns: [1613-6810, 1613-6829]
+    publisher: Wiley
+    platforms: [wiley]
+    indexes: [scie, ei]
+    target: true
+  - id: nano-energy
+    name: Nano Energy
+    aliases: [纳米能源]
+    issns: [2211-2855, 2211-3282]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: applied-surface-science
+    name: Applied Surface Science
+    aliases: [Appl. Surf. Sci., 应用表面科学]
+    issns: [0169-4332, 1873-5584]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: physical-review-materials
+    name: Physical Review Materials
+    aliases: [Phys. Rev. Mater., PRMaterials]
+    issns: [2475-9953, 2476-0455]
+    publisher: American Physical Society
+    platforms: [aps]
+    indexes: [scie, ei]
+    target: true
+  - id: materials-science-and-engineering-a
+    name: "Materials Science and Engineering: A"
+    aliases: [Materials Science and Engineering A, Mater. Sci. Eng. A, MSEA]
+    issns: [0921-5093, 1873-4936]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-alloys-and-compounds
+    name: Journal of Alloys and Compounds
+    aliases: [J. Alloys Compd., J Alloys Compd]
+    issns: [0925-8388, 1873-4669]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: materials-transactions
+    name: Materials Transactions
+    aliases: [Mater. Trans., Materials Transactions (JIM)]
+    issns: [1345-9678, 1347-5320]
+    publisher: Japan Institute of Metals and Materials
+    platforms: [jstage]
+    indexes: [scie, ei]
+    target: true
+  - id: science-china-materials
+    name: Science China Materials
+    aliases: [Sci. China Mater., 中国科学材料]
+    issns: [2095-8226, 2199-4501]
+    publisher: Science China Press / Springer Nature
+    platforms: [springer]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-materials-science-and-technology
+    name: Journal of Materials Science & Technology
+    aliases: [Journal of Materials Science and Technology, J. Mater. Sci. Technol., JMST]
+    issns: [1005-0302, 1941-1162]
+    publisher: Chinese Society for Metals / Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: acta-metallurgica-sinica
+    name: 金属学报
+    aliases: [Acta Metallurgica Sinica, Acta Metall. Sin.]
+    issns: [0412-1961]
+    publisher: Chinese Society for Metals
+    platforms: [ams]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-inorganic-materials
+    name: 无机材料学报
+    aliases: [Journal of Inorganic Materials, J. Inorg. Mater.]
+    issns: [1000-324X]
+    publisher: Shanghai Institute of Ceramics, Chinese Academy of Sciences
+    platforms: [jim]
+    indexes: [scie, ei]
+    target: true
+  - id: acta-materiae-compositae-sinica
+    name: 复合材料学报
+    aliases: [Acta Materiae Compositae Sinica, Fuhe Cailiao Xuebao]
+    issns: [1000-3851]
+    publisher: Beihang University / China Society for Composite Materials
+    platforms: [fhclxb]
+    indexes: [ei]
+    target: true
+  - id: journal-of-materials-engineering
+    name: 材料工程
+    aliases: [Journal of Materials Engineering, Cailiao Gongcheng]
+    issns: [1001-4381]
+    publisher: AECC Beijing Institute of Aeronautical Materials
+    platforms: [jme, doaj]
+    indexes: [ei]
+    target: true
+
+  - id: solar-energy-materials-and-solar-cells
+    name: Solar Energy Materials and Solar Cells
+    aliases: [Sol. Energy Mater. Sol. Cells, Solar Energy Materials & Solar Cells]
+    issns: [0927-0248, 1879-3398]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-rare-earths
+    name: Journal of Rare Earths
+    aliases: [J. Rare Earths, JRE]
+    issns: [1002-0721, 2509-4963]
+    publisher: Chinese Society of Rare Earths / Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: journal-of-power-sources
+    name: Journal of Power Sources
+    aliases: [J. Power Sources, JPS]
+    issns: [0378-7753, 1873-2755]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: thin-solid-films
+    name: Thin Solid Films
+    aliases: [TSF]
+    issns: [0040-6090, 1879-2731]
+    publisher: Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+
+  # Multidisciplinary journals.
+  - id: ieee-access
+    name: IEEE Access
+    issns: [2169-3536]
+    publisher: IEEE
+    platforms: [ieee-xplore, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: science-bulletin
+    name: Science Bulletin
+    aliases: [Sci. Bull., Science Bulletin (Beijing)]
+    issns: [2095-9273, 2095-9281]
+    publisher: Science China Press / Elsevier
+    platforms: [sciencedirect]
+    indexes: [scie, ei]
+    target: true
+  - id: nature
+    name: Nature
+    aliases: [自然]
+    issns: [0028-0836, 1476-4687]
+    publisher: Springer Nature
+    platforms: [springer]
+    indexes: [scie]
+    target: true
+  - id: science
+    name: Science
+    aliases: [Science (AAAS), 科学]
+    issns: [0036-8075, 1095-9203]
+    publisher: American Association for the Advancement of Science
+    platforms: [aaas]
+    indexes: [scie]
+    target: true
+  - id: nature-communications
+    name: Nature Communications
+    aliases: [Nat. Commun., Nat Commun, 自然通讯, 自然通信]
+    issns: [2041-1723]
+    publisher: Springer Nature
+    platforms: [springer, doaj]
+    indexes: [scie]
+    target: true
+  - id: science-advances
+    name: Science Advances
+    aliases: [Sci. Adv., Sci Adv, 科学进展]
+    issns: [2375-2548]
+    publisher: American Association for the Advancement of Science
+    platforms: [aaas, doaj]
+    indexes: [scie, ei]
+    target: true
+  - id: pnas
+    name: Proceedings of the National Academy of Sciences of the United States of America
+    aliases: [PNAS, Proceedings of the National Academy of Sciences, Proc. Natl. Acad. Sci. U.S.A., 美国国家科学院院刊]
+    issns: [0027-8424, 1091-6490]
+    publisher: National Academy of Sciences
+    platforms: [pnas]
+    indexes: [scie]
+    target: true
+
   # Cryogenics, low-temperature physics, refrigeration, and superconductivity.
   - id: cryogenics
     name: Cryogenics
@@ -347,6 +1573,7 @@ venues:
     platforms:
       - sciencedirect
     group: cryogenics
+    indexes: [scie, ei]
     homepage: https://www.sciencedirect.com/journal/cryogenics
     target: true
 
@@ -363,6 +1590,7 @@ venues:
     platforms:
       - springer
     group: cryogenics
+    indexes: [scie, ei]
     homepage: https://link.springer.com/journal/10909
     target: true
 
@@ -378,6 +1606,7 @@ venues:
     platforms:
       - aip
     group: cryogenics
+    indexes: [scie, ei]
     homepage: https://pubs.aip.org/aip/ltp
     target: true
 
@@ -394,6 +1623,7 @@ venues:
     platforms:
       - iopscience
     group: cryogenics
+    indexes: [scie, ei]
     homepage: https://iopscience.iop.org/journal/0953-2048
     target: true
 
@@ -410,6 +1640,7 @@ venues:
     platforms:
       - ieee-xplore
     group: cryogenics
+    indexes: [scie, ei]
     homepage: https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=77
     target: true
 
@@ -426,6 +1657,7 @@ venues:
     platforms:
       - sciencedirect
     group: cryogenics
+    indexes: [scie, ei]
     homepage: https://www.sciencedirect.com/journal/international-journal-of-refrigeration
     target: true
 

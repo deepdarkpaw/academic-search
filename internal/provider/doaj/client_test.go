@@ -15,7 +15,7 @@ import (
 
 const testArticle = `{"id":"00c69ab714c74c09abca063fbedf3a3f","bibjson":{
  "identifier":[{"type":"pissn","id":"0253-4339"}],"year":"2026","title":"Stirling/Pulse Tube Hybrid Cryocooler",
- "abstract":"Measured cooling powers.","author":[{"name":"Dai Wei"}],
+ "abstract":"Measured cooling powers.","author":[{"name":"Dai Wei"}],"journal":{"title":"Journal of Refrigeration"},
  "link":[{"type":"fulltext","url":"https://www.zhilengxuebao.com/zh/article/doi/10.12465/issn.0253-4339.20251119001/"},
  {"type":"fulltext","url":"javascript:bad"},{"type":"other","url":"https://example.com/"}]}}`
 
@@ -50,6 +50,9 @@ func TestSearchAndGetByID(t *testing.T) {
 	work := page.Works[0]
 	if work.ID != "doaj:00c69ab714c74c09abca063fbedf3a3f" || work.DOI != "" || len(work.Authors) != 1 || work.Year != 2026 || len(work.VenueISSNs) != 1 || len(work.FullTextCandidates) != 1 {
 		t.Fatalf("%+v", work)
+	}
+	if work.VenueName != "Journal of Refrigeration" {
+		t.Fatalf("journal = %q", work.VenueName)
 	}
 	cand := work.FullTextCandidates[0]
 	if cand.Rights.Access != domain.AccessFreeToRead || cand.ResolvedArtifactKind() != domain.ArtifactLanding || cand.URL != "" {

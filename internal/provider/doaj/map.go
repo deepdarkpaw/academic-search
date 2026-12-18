@@ -18,6 +18,7 @@ type record struct {
 		Abstract string `json:"abstract"`
 		Year     string `json:"year"`
 		Journal  struct {
+			Title string   `json:"title"`
 			ISSNs []string `json:"issns"`
 		} `json:"journal"`
 		Identifiers []struct {
@@ -50,7 +51,8 @@ func mapWork(r record, at time.Time) domain.Work {
 	year, _ := strconv.Atoi(b.Year)
 	w := domain.Work{
 		ID: "doaj:" + r.ID, Title: strings.TrimSpace(b.Title), Abstract: strings.TrimSpace(b.Abstract), Year: year,
-		VenueISSNs: b.Journal.ISSNs, ExternalIDs: map[domain.Provider]string{domain.ProviderDOAJ: r.ID},
+		VenueISSNs: b.Journal.ISSNs, VenueName: b.Journal.Title,
+		ExternalIDs: map[domain.Provider]string{domain.ProviderDOAJ: r.ID},
 	}
 	for _, item := range b.Identifiers {
 		switch strings.ToLower(item.Type) {

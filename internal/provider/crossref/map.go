@@ -25,6 +25,7 @@ type detailResponse struct {
 type crossrefWork struct {
 	DOI                 string            `json:"DOI"`
 	ISSNs               []string          `json:"ISSN"`
+	ContainerTitle      []string          `json:"container-title"`
 	URL                 string            `json:"URL"`
 	Title               []string          `json:"title"`
 	Author              []crossrefAuthor  `json:"author"`
@@ -93,6 +94,7 @@ func mapWork(item crossrefWork, retrievedAt time.Time) domain.Work {
 	work := domain.Work{
 		Title:           title,
 		VenueISSNs:      item.ISSNs,
+		VenueName:       firstNonEmpty(item.ContainerTitle),
 		Authors:         authors,
 		Abstract:        abstract,
 		Year:            year,

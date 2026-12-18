@@ -35,9 +35,26 @@ Local Go MCP server for scholarly search, venue filtering, full-text discovery, 
 
 Optional credentialed sources: IEEE, Web of Science Starter, Springer Nature Meta, ScienceDirect. Use the project skill `.pi/skills/academic-research` for survey workflows.
 
-### Optical journal search
+### Search individual journals
 
-The registry contains **25 optics, optical-engineering, and laser journals**. The additional journals are Optical Engineering, Optica, JOSA A/B, Chinese Optics Letters, Optics & Laser Technology, Optics and Lasers in Engineering, Optics Communications, 光学精密工程, and 应用光学. Use canonical names, aliases, or print/electronic/historical ISSNs in `venues`:
+Use **`list_venues`** with `{"query":"Physical Review"}` to find related titles. An exact name, alias, ID or ISSN such as `PRL` or `00319007` returns just that journal; otherwise the lookup matches a case-insensitive substring. `{}` lists the full catalog.
+
+**`search_papers` and `research_start`** accept a mix of exact titles, aliases, catalog IDs and print/electronic/historical ISSNs in `venues`. The catalog contains 185 journals. No discipline selection is required. Each selected title expands to its own ISSNs; specifying the same journal twice does not duplicate its requests. Omit `venues` to search beyond the catalog.
+
+```json
+{"query":"metasurface","venues":["Nature Photonics","JACS","PRL","IEEE TAP","Adv. Mater."],"limit":10}
+```
+
+Also available: `BOE` (Biomedical Optics Express), `OME` (Optical Materials Express), `JLT` (Journal of Lightwave Technology), `Angew. Chem. Int. Ed.`, `PRB`, `PIER B`, `IEEE TMTT`, `ACS Nano`, `AFM`, 中国光学, 发光学报, 化学学报, 化工学报, 物理学报, 电子学报, 通信学报, 材料工程, and 复合材料学报. Similar names refer to separate journals: `BOE` is not `OE`, and `化学学报` is not `化工学报`.
+
+`list_venues` reports optional **journal-level** `indexes` tags. The built-in snapshot matches ISSNs against:
+
+- `scie` (often called SCI): 155 journals with the explicit SCIE designation in the Web of Science column of [JCR 2025 via ShowJCR](https://github.com/hitfyd/ShowJCR/tree/4687a8f608f20aaf004299992f5d347dba009361), released 2026-06-17. ESCI alone does not qualify. Verify current status in [Clarivate's Master Journal List](https://mjl.clarivate.com/).
+- `ei`: 164 journals in the [Elsevier Ei Compendex source list](https://www.elsevier.com/products/engineering-village/databases/compendex) dated 2026-08-07, `SERIALS` sheet, source type `Journal` only. IEEE is a publisher, not an EI designation.
+
+The counts overlap. Missing tags mean unconfirmed coverage. Tags do not restrict searches, prove that an individual paper or year is indexed, or provide live database access. Use actual provider IDs such as `crossref` and `openalex` in `sources`, not `sci` or `ei`.
+
+Another example:
 
 ```json
 {

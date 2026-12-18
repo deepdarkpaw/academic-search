@@ -376,6 +376,13 @@ func TestListVenuesAndServiceStatus(t *testing.T) {
 		t.Fatalf("expected venues: %+v", venues.Data)
 	}
 
+	for _, query := range []string{"quantum elec", "00189197"} {
+		matches := decodeStructured[ListVenuesOutput](t, callTool(t, c, "list_venues", map[string]any{"query": query}))
+		if matches.Data == nil || len(matches.Data.Venues) != 1 || matches.Data.Venues[0].ID != "ieee-jqe" {
+			t.Fatalf("list_venues(%q): %+v", query, matches)
+		}
+	}
+
 	status := decodeStructured[ServiceStatusOutput](t, callTool(t, c, "service_status", map[string]any{}))
 	if status.Error != nil {
 		t.Fatalf("service_status error: %+v", status.Error)

@@ -35,8 +35,8 @@ func TestEveryConfiguredOpticaJournalHasOneSearchCode(t *testing.T) {
 			}
 		}
 	}
-	if count != 8 {
-		t.Fatalf("Optica journals=%d, want 8", count)
+	if count != 12 {
+		t.Fatalf("Optica journals=%d, want 12", count)
 	}
 }
 
@@ -59,6 +59,11 @@ func TestNewJournalSearchResultMapping(t *testing.T) {
 		{"Chinese Optics Letters", "/col/abstract.cfm?uri=col-fixture", "chinese-optics-letters", "chinese-optics-letters"},
 		// The name must not match the shorter "Optics Letters" substring.
 		{"Chinese Optics Letters", "", "chinese-optics-letters", "chinese-optics-letters"},
+		{"Biomedical Optics Express", "", "biomedical-optics-express", "biomedical-optics-express"},
+		{"", "/boe/abstract.cfm?uri=boe-fixture", "biomedical-optics-express", "biomedical-optics-express"},
+		{"", "/ome/abstract.cfm?uri=ome-fixture", "optical-materials-express", "optical-materials-express"},
+		{"", "/aop/abstract.cfm?uri=aop-fixture", "aop", "advances-in-optics-and-photonics"},
+		{"", "/jlt/abstract.cfm?uri=jlt-fixture", "jlt", "journal-of-lightwave-technology"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+tc.path, func(t *testing.T) {

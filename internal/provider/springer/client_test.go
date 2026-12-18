@@ -30,7 +30,7 @@ func TestSearchBasicPlanClampsPageSize(t *testing.T) {
 	var got *http.Request
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r
-		_, _ = io.WriteString(w, `{"result":[{"total":"1","start":"1","pageLength":"25","recordsDisplayed":"1"}],"records":[{"title":"S","doi":"10.1007/s1","url":[{"format":"pdf","value":"https://static-content.springer.com/pdf/10.1007/s1.pdf"}]}]}`)
+		_, _ = io.WriteString(w, `{"result":[{"total":"1","start":"1","pageLength":"25","recordsDisplayed":"1"}],"records":[{"title":"S","publicationName":"Nature Materials","issn":"1476-1122","doi":"10.1007/s1","url":[{"format":"pdf","value":"https://static-content.springer.com/pdf/10.1007/s1.pdf"}]}]}`)
 	}))
 	defer srv.Close()
 	client, err := New(srv.URL, srv.Client(), "ua", "k", "basic")
@@ -46,6 +46,9 @@ func TestSearchBasicPlanClampsPageSize(t *testing.T) {
 	}
 	if len(page.Works) != 1 || page.Works[0].FullTextCandidates[0].ArtifactKind != domain.ArtifactPDF {
 		t.Fatalf("works=%#v", page.Works)
+	}
+	if work := page.Works[0]; work.VenueName != "Nature Materials" || len(work.VenueISSNs) == 0 || work.VenueISSNs[0] != "1476-1122" {
+		t.Fatalf("journal=%q ISSNs=%v", work.VenueName, work.VenueISSNs)
 	}
 	if page.Works[0].FullTextCandidates[0].Rights.Access != domain.AccessUnknown {
 		t.Fatal("PDF format alone should not imply public access")

@@ -93,6 +93,64 @@ func TestOpticalJournalSearchRouting(t *testing.T) {
 	}
 }
 
+func TestIndividualJournalsShareQuickAndDurableScopes(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "journals.db"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	cr := &fakeSearcher{name: domain.ProviderCrossref, fn: func(_ context.Context, _ provider.SearchRequest) (provider.SearchPage, error) {
+		return provider.SearchPage{Works: []domain.Work{{
+			DOI: "10.1000/example", Title: "Example", VenueISSNs: []string{"1079-7114"},
+		}}}, nil
+	}}
+	ieee := &fakeSearcher{name: domain.ProviderIEEE}
+	op := &fakeSearcher{name: domain.ProviderOptica}
+	svc, err := New(Options{Venues: opticalRegistry(t), Searchers: []provider.Searcher{cr, ieee, op}, Research: store, Downloader: &fakeDownloader{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Resolve each chosen journal only once, regardless of how it was named.
+	journals := []string{"JLT", "JACS", "prl", "00319007", "IEEE TAP", "Adv. Mater.", "化工学报", "Physical Review Letters"}
+	page, err := svc.Search(t.Context(), SearchInput{Venues: journals, FromYear: 2024})
+	if err != nil || len(page.Works) != 1 || page.Works[0].VenueID != "physical-review-letters" {
+		t.Fatalf("quick search: %+v err=%v", page, err)
+	}
+	if got := requestScopes(ieee.requests()); !reflect.DeepEqual(got, []string{"0018-926X", "0733-8724", "1558-2213", "1558-2221"}) {
+		t.Fatalf("IEEE scopes: %v", got)
+	}
+	if got := requestScopes(op.requests()); !reflect.DeepEqual(got, []string{"0733-8724,1558-2213"}) {
+		t.Fatalf("Optica scopes: %v", got)
+	}
+	want := "0002-7863,0018-926X,0031-9007,0438-1157,0733-8724,0935-9648,1079-7114,1520-5126,1521-4095,1558-2213,1558-2221"
+	run, err := svc.StartResearch(t.Context(), ResearchStartInput{Venues: journals, Sources: []domain.Provider{domain.ProviderCrossref}, FromYear: 2024})
+	if err != nil || len(run.Coverage) != 1 || run.UniqueWorks != 1 {
+		t.Fatalf("durable scope: %+v err=%v", run, err)
+	}
+	if got := requestScopes(cr.requests()); !reflect.DeepEqual(got, []string{want, want}) {
+		t.Fatalf("journal ISSNs: %v", got)
+	}
+}
+
+func TestProviderJournalMetadataResolution(t *testing.T) {
+	svc := &Service{venues: opticalRegistry(t)}
+	for _, tc := range []struct {
+		work domain.Work
+		want string
+	}{
+		{domain.Work{VenueName: "Nature Photonics"}, "nature-photonics"},
+		{domain.Work{VenueName: "Nature", VenueISSNs: []string{"", "17494893"}}, "nature-photonics"},
+		{domain.Work{VenueName: "Nature", VenueISSNs: []string{"01406736"}}, "0140-6736"},
+		{domain.Work{VenueName: "Physical Review"}, ""},
+	} {
+		work := tc.work
+		svc.resolveWorkVenue(&work)
+		if work.VenueID != tc.want || work.VenueName != "" || work.VenueISSNs != nil {
+			t.Errorf("resolved metadata: got %+v, want %q", work, tc.want)
+		}
+	}
+}
+
 func TestSingleISSNPublisherScopes(t *testing.T) {
 	venues := []resolvedVenue{
 		{Venue: domain.Venue{ID: "springer-a", Platforms: []string{"springer"}}, ISSNs: []string{"0946-2171", "1432-0649"}},

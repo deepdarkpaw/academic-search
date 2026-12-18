@@ -109,6 +109,11 @@ var issnToJournalCode = map[string]string{
 	"0740-3224": "josab",
 	"1520-8540": "josab",
 	"1671-7694": "chinese-optics-letters",
+	"1943-8206": "aop",
+	"2156-7085": "biomedical-optics-express",
+	"2159-3930": "optical-materials-express",
+	"0733-8724": "jlt",
+	"1558-2213": "jlt",
 }
 
 func journalCodeForISSN(issn string) (string, bool) {
@@ -347,7 +352,11 @@ func journalCodeFromResult(name, path string) string {
 			return "photonics-research"
 		case "ao", "applied-optics":
 			return "applied-optics"
-		case "josaa", "josab", "optica":
+		case "boe", "biomedical-optics-express":
+			return "biomedical-optics-express"
+		case "ome", "optical-materials-express":
+			return "optical-materials-express"
+		case "aop", "jlt", "josaa", "josab", "optica":
 			return seg
 		case "col", "chinese-optics-letters":
 			return "chinese-optics-letters"
@@ -366,6 +375,14 @@ func journalCodeFromResult(name, path string) string {
 		return "optica"
 	case strings.Contains(n, "optics letters"):
 		return "optics-letters"
+	case strings.Contains(n, "advances in optics and photonics"), n == "aop":
+		return "aop"
+	case strings.Contains(n, "journal of lightwave technology"), n == "jlt":
+		return "jlt"
+	case strings.Contains(n, "optical materials express"), n == "ome":
+		return "optical-materials-express"
+	case strings.Contains(n, "biomedical optics express"), n == "boe":
+		return "biomedical-optics-express"
 	case strings.Contains(n, "optics express"):
 		return "optics-express"
 	case strings.Contains(n, "photonics research"):
@@ -383,6 +400,10 @@ func venueIDForJournalCode(code string) string {
 		return "josa-a"
 	case "josab":
 		return "josa-b"
+	case "aop":
+		return "advances-in-optics-and-photonics"
+	case "jlt":
+		return "journal-of-lightwave-technology"
 	default:
 		return code
 	}

@@ -284,6 +284,9 @@ func TestSearchMapsOAWorkAndDoesNotLeakAPIKey(t *testing.T) {
 	if work.Title != "OA Photonics" {
 		t.Fatalf("Title = %q", work.Title)
 	}
+	if work.VenueName != "IEEE Photonics Journal" || len(work.VenueISSNs) != 1 || work.VenueISSNs[0] != "1943-0655" {
+		t.Fatalf("journal=%q ISSNs=%v", work.VenueName, work.VenueISSNs)
+	}
 	if work.Year != 2020 {
 		t.Fatalf("Year = %d", work.Year)
 	}

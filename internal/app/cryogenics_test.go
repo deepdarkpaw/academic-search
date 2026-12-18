@@ -60,8 +60,9 @@ func TestSupplementalIndexesAndUnknownValidISSN(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p, err := s.Search(t.Context(), SearchInput{Venues: []string{"00319007", "0031-9007"}})
-	if err != nil || len(p.Works) != 1 || p.Works[0].VenueID != "0031-9007" || len(cr.requests()[3].VenueISSNs) != 1 || jp.calls.Load() != 0 || doaj.calls.Load() != 0 {
+	// The Lancet is deliberately outside the built-in journal catalog.
+	p, err := s.Search(t.Context(), SearchInput{Venues: []string{"01406736", "0140-6736"}})
+	if err != nil || len(p.Works) != 1 || p.Works[0].VenueID != "0140-6736" || len(cr.requests()[3].VenueISSNs) != 1 || jp.calls.Load() != 0 || doaj.calls.Load() != 0 {
 		t.Fatalf("unexpected routing: %+v %v", p, err)
 	}
 	p, err = s.Search(t.Context(), SearchInput{Query: "helium", Sources: []domain.Provider{domain.ProviderDOAJ, domain.ProviderJStage}})

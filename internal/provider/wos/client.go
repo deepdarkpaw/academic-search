@@ -158,21 +158,23 @@ type searchResponse struct {
 }
 
 type wosHit struct {
-	UID         string   `json:"uid"`
-	Title       string   `json:"title"`
-	Types       []string `json:"types"`
-	Source      wosSource `json:"source"`
-	Names       *struct {
+	UID    string    `json:"uid"`
+	Title  string    `json:"title"`
+	Types  []string  `json:"types"`
+	Source wosSource `json:"source"`
+	Names  *struct {
 		Authors []struct {
 			DisplayName string `json:"displayName"`
 		} `json:"authors"`
 	} `json:"names"`
 	Abstract    string `json:"abstract"`
 	Identifiers *struct {
-		DOI string `json:"doi"`
+		DOI   string `json:"doi"`
+		ISSN  string `json:"issn"`
+		EISSN string `json:"eissn"`
 	} `json:"identifiers"`
 	Citations []struct {
-		Count              int `json:"count"`
+		Count               int `json:"count"`
 		CitingArticlesCount int `json:"citingArticlesCount"`
 	} `json:"citations"`
 }
@@ -201,14 +203,18 @@ func mapWork(hit wosHit, retrieved time.Time) domain.Work {
 			citations = int64(c.Count)
 		}
 	}
-	doi := ""
+	var doi string
+	var issns []string
 	if hit.Identifiers != nil {
 		doi = hit.Identifiers.DOI
+		issns = []string{hit.Identifiers.ISSN, hit.Identifiers.EISSN}
 	}
 	work := domain.Work{
 		ID:            "wos:" + strings.TrimSpace(hit.UID),
 		DOI:           doi,
 		Title:         strings.TrimSpace(hit.Title),
+		VenueISSNs:    issns,
+		VenueName:     hit.Source.SourceTitle,
 		Authors:       authors,
 		Abstract:      strings.TrimSpace(hit.Abstract),
 		Year:          hit.Source.PublishYear,

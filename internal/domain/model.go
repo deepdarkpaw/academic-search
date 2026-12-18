@@ -182,6 +182,7 @@ type Work struct {
 	Year               int                      `json:"year,omitempty"`
 	VenueID            string                   `json:"venue_id,omitempty"`
 	VenueISSNs         []string                 `json:"-"` // Resolved against the configured catalog on ingestion.
+	VenueName          string                   `json:"-"` // Provider title for records without a usable ISSN.
 	CitationCount      int64                    `json:"citation_count,omitempty"`
 	ExternalIDs        map[Provider]string      `json:"external_ids,omitempty"`
 	ProviderRecords    []ProviderRecord         `json:"provider_records,omitempty"`

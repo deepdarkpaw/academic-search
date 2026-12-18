@@ -108,6 +108,7 @@ func mapWork(item openalexWork, retrievedAt time.Time) domain.Work {
 
 	if loc := item.PrimaryLocation; loc != nil && loc.Source != nil {
 		work.VenueISSNs = loc.Source.ISSN
+		work.VenueName = loc.Source.DisplayName
 	}
 	if doiOK {
 		work.DOI = doi

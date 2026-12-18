@@ -76,7 +76,9 @@ type GetPaperInput struct {
 }
 
 // ListVenuesInput is the MCP input schema for list_venues.
-type ListVenuesInput struct{}
+type ListVenuesInput struct {
+	Query string `json:"query,omitempty"`
+}
 
 // ListVenuesOutput is the MCP output payload for list_venues.
 type ListVenuesOutput struct {

@@ -192,6 +192,7 @@ func TestSearchMapsWorkFields(t *testing.T) {
 					},
 				},
 				"primary_location": map[string]any{
+					"source":           map[string]any{"display_name": "ACS Nano"},
 					"is_oa":            false,
 					"landing_page_url": "https://example.com/landing",
 					"pdf_url":          "https://example.com/primary.pdf",
@@ -244,8 +245,8 @@ func TestSearchMapsWorkFields(t *testing.T) {
 	if work.ExternalIDs[domain.ProviderOpenAlex] != "W1234567890" {
 		t.Fatalf("ExternalIDs = %#v", work.ExternalIDs)
 	}
-	if work.Title != "First Title" {
-		t.Fatalf("Title = %q", work.Title)
+	if work.Title != "First Title" || work.VenueName != "ACS Nano" {
+		t.Fatalf("title = %q, journal = %q", work.Title, work.VenueName)
 	}
 	if work.Year != 2019 {
 		t.Fatalf("Year = %d", work.Year)

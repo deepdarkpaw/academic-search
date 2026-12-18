@@ -15,8 +15,8 @@ import (
 )
 
 type Client struct {
-	http     *httpx.Client
-	apiKey   string
+	http      *httpx.Client
+	apiKey    string
 	instToken string
 }
 
@@ -170,6 +170,8 @@ type sdEntry struct {
 	Title           string `json:"dc:title"`
 	Creator         string `json:"dc:creator"`
 	PublicationName string `json:"prism:publicationName"`
+	ISSN            string `json:"prism:issn"`
+	EISSN           string `json:"prism:eIssn"`
 	CoverDate       string `json:"prism:coverDate"`
 	DOI             string `json:"prism:doi"`
 	URL             string `json:"prism:url"`
@@ -199,6 +201,8 @@ func mapWork(entry sdEntry, retrieved time.Time, entitled bool) domain.Work {
 	}
 	work := domain.Work{
 		Title:         strings.TrimSpace(entry.Title),
+		VenueISSNs:    []string{entry.ISSN, entry.EISSN},
+		VenueName:     entry.PublicationName,
 		DOI:           entry.DOI,
 		Authors:       authors,
 		Abstract:      strings.TrimSpace(entry.Description),

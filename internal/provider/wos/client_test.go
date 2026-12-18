@@ -15,7 +15,7 @@ func TestSearchUsesHeaderAndPageLimit(t *testing.T) {
 	var got *http.Request
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r
-		_, _ = io.WriteString(w, `{"metadata":{"total":2,"page":1,"limit":50},"hits":[{"uid":"WOS:1","title":"A","source":{"publishYear":2024},"identifiers":{"doi":"10.1000/wos"}}]}`)
+		_, _ = io.WriteString(w, `{"metadata":{"total":2,"page":1,"limit":50},"hits":[{"uid":"WOS:1","title":"A","source":{"publishYear":2024,"sourceTitle":"Physical Review Letters"},"identifiers":{"doi":"10.1000/wos","eissn":"1079-7114"}}]}`)
 	}))
 	defer srv.Close()
 	client, err := New(srv.URL, srv.Client(), "ua", "secret-key", "WOS")
@@ -37,5 +37,8 @@ func TestSearchUsesHeaderAndPageLimit(t *testing.T) {
 	}
 	if len(page.Works) != 1 || page.Works[0].ExternalIDs[domain.ProviderWOS] != "WOS:1" {
 		t.Fatalf("works=%#v", page.Works)
+	}
+	if work := page.Works[0]; work.VenueName != "Physical Review Letters" || len(work.VenueISSNs) < 2 || work.VenueISSNs[1] != "1079-7114" {
+		t.Fatalf("journal=%q ISSNs=%v", work.VenueName, work.VenueISSNs)
 	}
 }

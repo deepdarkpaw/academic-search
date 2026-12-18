@@ -88,7 +88,7 @@ type ProviderConfig struct {
 // Default returns conservative local defaults.
 func Default() Config {
 	return Config{
-		Server: ServerConfig{Name: "academic-search", Version: "0.3.1"},
+		Server: ServerConfig{Name: "academic-search", Version: "0.4.0"},
 		Paths: PathsConfig{
 			DataRoot:     "data",
 			DownloadRoot: "downloads",

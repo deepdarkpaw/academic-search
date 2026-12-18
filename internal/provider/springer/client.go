@@ -135,10 +135,10 @@ func mapTransportError(err error, op string) error {
 }
 
 type searchResponse struct {
-	Result  []struct {
-		Total           string `json:"total"`
-		Start           string `json:"start"`
-		PageLength      string `json:"pageLength"`
+	Result []struct {
+		Total            string `json:"total"`
+		Start            string `json:"start"`
+		PageLength       string `json:"pageLength"`
 		RecordsDisplayed string `json:"recordsDisplayed"`
 	} `json:"result"`
 	Records []springerRecord `json:"records"`
@@ -158,6 +158,8 @@ type springerRecord struct {
 	Abstract        string `json:"abstract"`
 	PublicationDate string `json:"publicationDate"`
 	PublicationName string `json:"publicationName"`
+	ISSN            string `json:"issn"`
+	EISSN           string `json:"eIssn"`
 	OpenAccess      any    `json:"openaccess"`
 	URL             []struct {
 		Format string `json:"format"`
@@ -180,11 +182,13 @@ func mapWork(rec springerRecord, retrieved time.Time) domain.Work {
 		year, _ = strconv.Atoi(rec.PublicationDate[:4])
 	}
 	work := domain.Work{
-		Title:   strings.TrimSpace(rec.Title),
-		DOI:     rec.DOI,
-		Authors: authors,
-		Abstract: strings.TrimSpace(rec.Abstract),
-		Year:    year,
+		Title:       strings.TrimSpace(rec.Title),
+		VenueISSNs:  []string{rec.ISSN, rec.EISSN},
+		VenueName:   rec.PublicationName,
+		DOI:         rec.DOI,
+		Authors:     authors,
+		Abstract:    strings.TrimSpace(rec.Abstract),
+		Year:        year,
 		ExternalIDs: map[domain.Provider]string{},
 		ProviderRecords: []domain.ProviderRecord{{
 			Provider: domain.ProviderSpringer, OriginalID: rec.DOI, RetrievedAt: retrieved,
@@ -216,7 +220,7 @@ func mapWork(rec springerRecord, retrieved time.Time) domain.Work {
 		work.FullTextCandidates = append(work.FullTextCandidates, domain.FullTextCandidate{
 			Provider: domain.ProviderSpringer, URL: direct, LandingPageURL: landing, Version: domain.VersionPublished,
 			Rights: domain.RightsStatus{Access: access, Evidence: "springer meta url format=" + u.Format},
-			Auth: domain.AuthNone, ArtifactKind: kind, Confidence: 0.6, MIMEType: mimeForKind(kind),
+			Auth:   domain.AuthNone, ArtifactKind: kind, Confidence: 0.6, MIMEType: mimeForKind(kind),
 		})
 	}
 	return work

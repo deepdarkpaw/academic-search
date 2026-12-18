@@ -567,7 +567,7 @@ func TestGetPaperIdentifiers(t *testing.T) {
 		return domain.Work{ID: "openalex:" + id, Title: "OA"}, nil
 	}}
 	ieee := &fakeIEEE{fn: func(_ context.Context, id string) (domain.Work, error) {
-		return domain.Work{ID: "ieee:" + id, Title: "IEEE"}, nil
+		return domain.Work{ID: "ieee:" + id, Title: "IEEE", VenueISSNs: []string{"0018-9197"}}, nil
 	}}
 	arx := &fakeArXiv{fn: func(_ context.Context, id string) (domain.Work, error) {
 		return domain.Work{ID: "arxiv:" + id, Title: "ARX"}, nil
@@ -617,7 +617,7 @@ func TestGetPaperIdentifiers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Title != "IEEE" {
+	if w.Title != "IEEE" || w.VenueID != "ieee-jqe" {
 		t.Fatalf("ieee = %#v", w)
 	}
 	w, err = svc.GetPaper(context.Background(), Identifier{InternalID: "arxiv:1234.5678"})
@@ -759,12 +759,12 @@ func TestDownloadPDFAndStatusDefensive(t *testing.T) {
 	}
 
 	// ListVenues defensive via registry.
-	venues := svc.ListVenues()
+	venues := svc.ListVenues("")
 	if len(venues) == 0 {
 		t.Fatal("expected venues")
 	}
 	venues[0].Name = "mutated"
-	if svc.ListVenues()[0].Name == "mutated" {
+	if svc.ListVenues("")[0].Name == "mutated" {
 		t.Fatal("venues not defensive")
 	}
 

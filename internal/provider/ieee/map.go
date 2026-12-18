@@ -154,6 +154,8 @@ func mapWork(item ieeeArticle, retrievedAt time.Time) domain.Work {
 
 	work := domain.Work{
 		Title:           title,
+		VenueISSNs:      []string{item.ISSN},
+		VenueName:       item.PublicationTitle,
 		Authors:         authors,
 		Abstract:        abstract,
 		Year:            year,

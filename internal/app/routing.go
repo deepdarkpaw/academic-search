@@ -11,17 +11,28 @@ import (
 // resolveWorkVenue turns provider metadata into a catalog ID before merging.
 func (s *Service) resolveWorkVenue(work *domain.Work) {
 	if work.VenueID == "" {
-		for _, issn := range work.VenueISSNs {
+		for _, raw := range work.VenueISSNs {
+			issn, valid := venue.NormalizeISSN(raw)
+			if !valid {
+				continue
+			}
 			if v, ok := s.venues.Resolve(issn); ok {
 				work.VenueID = v.ID
 				break
 			}
 			if work.VenueID == "" {
-				work.VenueID, _ = venue.NormalizeISSN(issn)
+				work.VenueID = issn
+			}
+		}
+		// A publication title must not override a valid, uncatalogued ISSN.
+		if work.VenueID == "" && work.VenueName != "" {
+			if v, ok := s.venues.Resolve(work.VenueName); ok {
+				work.VenueID = v.ID
 			}
 		}
 	}
 	work.VenueISSNs = nil
+	work.VenueName = ""
 }
 
 func coverageNotes(journals []resolvedVenue) []CoverageNote {

@@ -16,7 +16,7 @@ func TestSearchUsesAllowedCountAndHeaders(t *testing.T) {
 	var got *http.Request
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r
-		_, _ = io.WriteString(w, `{"search-results":{"opensearch:totalResults":"1","entry":[{"dc:title":"E","prism:doi":"10.1016/j.x.1","openaccess":true,"link":[{"@ref":"self","@href":"https://api.elsevier.com/content/article/doi/10.1016/j.x.1"}]}]}}`)
+		_, _ = io.WriteString(w, `{"search-results":{"opensearch:totalResults":"1","entry":[{"dc:title":"E","prism:publicationName":"Carbon","prism:issn":"00086223","prism:doi":"10.1016/j.x.1","openaccess":true,"link":[{"@ref":"self","@href":"https://api.elsevier.com/content/article/doi/10.1016/j.x.1"}]}]}}`)
 	}))
 	defer srv.Close()
 	client, err := New(srv.URL, srv.Client(), "ua", "els-key", "inst")
@@ -35,6 +35,9 @@ func TestSearchUsesAllowedCountAndHeaders(t *testing.T) {
 	}
 	if len(page.Works) != 1 || len(page.Works[0].FullTextCandidates) != 1 {
 		t.Fatalf("works=%#v", page.Works)
+	}
+	if work := page.Works[0]; work.VenueName != "Carbon" || len(work.VenueISSNs) == 0 || work.VenueISSNs[0] != "00086223" {
+		t.Fatalf("journal=%q ISSNs=%v", work.VenueName, work.VenueISSNs)
 	}
 	c := page.Works[0].FullTextCandidates[0]
 	if c.Auth != domain.AuthAPIKey || c.Rights.Access != domain.AccessOfficialAPI {

@@ -10,6 +10,7 @@ type Venue struct {
 	Publisher    string   `json:"publisher" yaml:"publisher"`
 	Platforms    []string `json:"platforms" yaml:"platforms"`
 	Group        string   `json:"group,omitempty" yaml:"group,omitempty"`
+	Indexes      []string `json:"indexes,omitempty" yaml:"indexes,omitempty"` // Source-list matches, not individual article coverage.
 	Homepage     string   `json:"homepage,omitempty" yaml:"homepage,omitempty"`
 	CoverageNote string   `json:"coverage_note,omitempty" yaml:"coverage_note,omitempty"`
 	Target       bool     `json:"target" yaml:"target"`
