@@ -5,13 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-// Config is the complete non-secret service configuration.
+// Config contains service settings and serialization-excluded runtime credentials.
 type Config struct {
 	Server    ServerConfig              `yaml:"server"`
 	Paths     PathsConfig               `yaml:"paths"`
@@ -67,34 +66,38 @@ type ResearchConfig struct {
 	Retention          time.Duration `yaml:"retention"`
 }
 
-// ProviderConfig contains public endpoint settings and references to secrets.
-type ProviderConfig struct {
-	Enabled              bool          `yaml:"enabled"`
-	BaseURL              string        `yaml:"base_url"`
-	Timeout              time.Duration `yaml:"timeout"`
-	RequestsPerSec       float64       `yaml:"requests_per_second"`
-	CredentialRef        string        `yaml:"credential_ref"`
-	RefreshTokenRef      string        `yaml:"refresh_token_ref"`
-	CookieRef            string        `yaml:"cookie_ref"`
-	CookieHost           string        `yaml:"cookie_host"`
-	InstitutionTokenRef  string        `yaml:"institution_token_ref"`
-	Email                string        `yaml:"email"`
-	APIVariant           string        `yaml:"api_variant"`
-	AccountPlan          string        `yaml:"account_plan"`
-	Database             string        `yaml:"database"`
-	DailyRequestBudget   int           `yaml:"daily_request_budget"`
+// ProviderCredentials holds environment-supplied secrets for this process only.
+type ProviderCredentials struct {
+	APIKey           string
+	Token            string
+	Cookie           string
+	InstitutionToken string
 }
 
-// Default returns conservative local defaults.
+// ProviderConfig contains endpoint settings, keyring references, and runtime credentials.
+type ProviderConfig struct {
+	Credentials         ProviderCredentials `yaml:"-" json:"-"`
+	Enabled             bool                `yaml:"enabled"`
+	BaseURL             string              `yaml:"base_url"`
+	Timeout             time.Duration       `yaml:"timeout"`
+	RequestsPerSec      float64             `yaml:"requests_per_second"`
+	CredentialRef       string              `yaml:"credential_ref"`
+	RefreshTokenRef     string              `yaml:"refresh_token_ref"`
+	CookieRef           string              `yaml:"cookie_ref"`
+	CookieHost          string              `yaml:"cookie_host"`
+	InstitutionTokenRef string              `yaml:"institution_token_ref"`
+	Email               string              `yaml:"email"`
+	APIVariant          string              `yaml:"api_variant"`
+	AccountPlan         string              `yaml:"account_plan"`
+	Database            string              `yaml:"database"`
+	DailyRequestBudget  int                 `yaml:"daily_request_budget"`
+}
+
+// Default returns built-in settings; Load resolves unset paths to user directories.
+// An empty venues path selects the embedded journal catalog.
 func Default() Config {
 	return Config{
-		Server: ServerConfig{Name: "academic-search", Version: "0.4.0"},
-		Paths: PathsConfig{
-			DataRoot:     "data",
-			DownloadRoot: "downloads",
-			Venues:       filepath.Join("configs", "venues.yaml"),
-		},
-		Database: DatabaseConfig{Path: filepath.Join("data", "academic-search.db")},
+		Server:   ServerConfig{Name: "academic-search", Version: "0.4.0"},
 		Cache:    CacheConfig{TTL: 24 * time.Hour, MaxBytes: 512 << 20},
 		Download: DownloadConfig{Concurrency: 3, MaxBytes: 2 << 30},
 		Research: ResearchConfig{
@@ -125,19 +128,23 @@ func Default() Config {
 	}
 }
 
-// Load overlays a YAML file onto defaults. An empty path returns defaults.
+// Load applies defaults, optional YAML, then environment overrides and resolves paths.
 func Load(path string) (Config, error) {
 	cfg := Default()
-	if path == "" {
-		return cfg, cfg.Validate()
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return Config{}, fmt.Errorf("read config: %w", err)
+		}
+		if err := overlayYAML(&cfg, data); err != nil {
+			return Config{}, fmt.Errorf("decode config: %w", err)
+		}
 	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return Config{}, fmt.Errorf("read config: %w", err)
+	if err := applyEnvironment(&cfg); err != nil {
+		return Config{}, err
 	}
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		return Config{}, fmt.Errorf("decode config: %w", err)
+	if err := resolvePaths(&cfg, path); err != nil {
+		return Config{}, err
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -145,13 +152,37 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
+// overlayYAML preserves omitted fields inside each provider's map value.
+func overlayYAML(cfg *Config, data []byte) error {
+	defaults := cfg.Providers
+	cfg.Providers = nil
+	if err := yaml.Unmarshal(data, cfg); err != nil {
+		return err
+	}
+	var overlay struct {
+		Providers map[string]yaml.Node `yaml:"providers"`
+	}
+	if err := yaml.Unmarshal(data, &overlay); err != nil {
+		return err
+	}
+	cfg.Providers = defaults
+	for name, node := range overlay.Providers {
+		pcfg := cfg.Providers[name]
+		if err := node.Decode(&pcfg); err != nil {
+			return fmt.Errorf("provider %s: %w", name, err)
+		}
+		cfg.Providers[name] = pcfg
+	}
+	return nil
+}
+
 // Validate checks values that could cause unsafe or unbounded runtime behavior.
 func (c Config) Validate() error {
 	if c.Server.Name == "" {
 		return errors.New("server.name is required")
 	}
-	if c.Paths.DataRoot == "" || c.Paths.DownloadRoot == "" || c.Paths.Venues == "" {
-		return errors.New("paths.data_root, paths.download_root, and paths.venues are required")
+	if c.Paths.DataRoot == "" || c.Paths.DownloadRoot == "" {
+		return errors.New("paths.data_root and paths.download_root are required")
 	}
 	if c.Database.Path == "" {
 		return errors.New("database.path is required")

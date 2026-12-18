@@ -556,7 +556,10 @@ func resolveSecrets(ctx context.Context, store secret.Store, pcfg config.Provide
 	var out resolvedSecrets
 	var notes []string
 
-	load := func(ref, label string) (string, bool) {
+	load := func(value, ref, label string) (string, bool) {
+		if value = strings.TrimSpace(value); value != "" {
+			return value, true
+		}
 		ref = strings.TrimSpace(ref)
 		if ref == "" {
 			return "", false
@@ -575,16 +578,16 @@ func resolveSecrets(ctx context.Context, store secret.Store, pcfg config.Provide
 		return value, true
 	}
 
-	if v, ok := load(pcfg.CredentialRef, "api_key"); ok {
+	if v, ok := load(pcfg.Credentials.APIKey, pcfg.CredentialRef, "api_key"); ok {
 		out.apiKey = v
 	}
-	if v, ok := load(pcfg.RefreshTokenRef, "token"); ok {
+	if v, ok := load(pcfg.Credentials.Token, pcfg.RefreshTokenRef, "token"); ok {
 		out.token = v
 	}
-	if v, ok := load(pcfg.CookieRef, "cookie"); ok {
+	if v, ok := load(pcfg.Credentials.Cookie, pcfg.CookieRef, "cookie"); ok {
 		out.cookie = v
 	}
-	if v, ok := load(pcfg.InstitutionTokenRef, "institution_token"); ok {
+	if v, ok := load(pcfg.Credentials.InstitutionToken, pcfg.InstitutionTokenRef, "institution_token"); ok {
 		out.instToken = v
 	}
 	if len(out.missing) > 0 {

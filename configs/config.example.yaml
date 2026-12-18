@@ -1,14 +1,22 @@
+# Optional advanced configuration. Normal use needs only the exe and client env.
+# Precedence: built-in defaults -> this file -> non-empty environment variables.
+# Explicit relative paths are resolved beside this YAML file.
 server:
   name: academic-search
   version: 0.4.0
 
 paths:
-  data_root: data
-  download_root: downloads
-  venues: configs/venues.yaml
+  # Empty: user application directory (%APPDATA%/academic-search on Windows).
+  # Environment override: ACADEMIC_SEARCH_DATA_DIR.
+  data_root: ""
+  # Empty: <data_root>/downloads. Override: ACADEMIC_SEARCH_DOWNLOAD_DIR.
+  download_root: ""
+  # Empty: embedded catalog. Override: ACADEMIC_SEARCH_VENUES_FILE.
+  venues: ""
 
 database:
-  path: data/academic-search.db
+  # Empty: <data_root>/academic-search.db. Override: ACADEMIC_SEARCH_DATABASE_PATH.
+  path: ""
 
 cache:
   ttl: 24h
@@ -43,14 +51,14 @@ providers:
     base_url: https://api.openalex.org
     timeout: 30s
     requests_per_second: 10
-    # Optional API key stored in OS keyring under this reference name.
+    # OPENALEX_API_KEY takes precedence; this keyring reference is optional.
     credential_ref: openalex_api_key
   unpaywall:
     enabled: true
     base_url: https://api.unpaywall.org
     timeout: 30s
     requests_per_second: 3
-    # REQUIRED: replace this placeholder with a real contact email before use.
+    # Set UNPAYWALL_EMAIL in the client, or replace this placeholder here.
     # Unpaywall stays disabled while email is empty or uses example.com.
     email: researcher@example.com
   arxiv:
@@ -63,7 +71,8 @@ providers:
     base_url: https://ieeexploreapi.ieee.org
     timeout: 30s
     requests_per_second: 2
-    # Secrets are resolved from OS keyring by reference only.
+    # IEEE_API_KEY supplies the key and enables IEEE without this YAML block.
+    # These keyring references remain available when environment values are absent.
     credential_ref: ieee_api_key
     refresh_token_ref: ieee_refresh_token
     cookie_ref: ieee_subscription_cookie
@@ -134,7 +143,8 @@ providers:
     base_url: https://api.elsevier.com
     timeout: 30s
     requests_per_second: 2
-    # Your own Elsevier Developer Portal key; stored in the OS keyring.
+    # SCIENCEDIRECT_API_KEY supplies the key and enables this source.
+    # Optional keyring alternative:
     credential_ref: sciencedirect_api_key
     # Optional; only if Elsevier/library provides an institution token.
     institution_token_ref: sciencedirect_insttoken

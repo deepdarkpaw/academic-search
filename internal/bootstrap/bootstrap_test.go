@@ -24,22 +24,12 @@ import (
 func testConfig(t *testing.T) (config.Config, *slog.Logger) {
 	t.Helper()
 	root := t.TempDir()
-	venuesSrc := filepath.Join("..", "..", "configs", "venues.yaml")
-	venuesDst := filepath.Join(root, "venues.yaml")
-	data, err := os.ReadFile(venuesSrc)
-	if err != nil {
-		t.Fatalf("read venues fixture: %v", err)
-	}
-	if err := os.WriteFile(venuesDst, data, 0o600); err != nil {
-		t.Fatalf("copy venues: %v", err)
-	}
-
 	cfg := config.Default()
 	cfg.Server.Name = "academic-search-test"
 	cfg.Server.Version = "test"
 	cfg.Paths.DataRoot = filepath.Join(root, "data")
 	cfg.Paths.DownloadRoot = filepath.Join(root, "downloads")
-	cfg.Paths.Venues = venuesDst
+	cfg.Paths.Venues = "" // Use the embedded catalog; no external files required.
 	cfg.Database.Path = filepath.Join(root, "data", "test.db")
 	cfg.Cache.TTL = time.Hour
 	cfg.Cache.MaxBytes = 1 << 20

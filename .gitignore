@@ -30,11 +30,11 @@ coverage.*
 go.work
 go.work.sum
 
-# Project binaries
-academic-search
-academic-search.exe
-academic-search-credential
-academic-search-credential.exe
+# Root-level binaries (do not ignore the cmd source directories)
+/academic-search
+/academic-search.exe
+/academic-search-credential
+/academic-search-credential.exe
 
 # Backup files
 *.bak

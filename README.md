@@ -1,39 +1,143 @@
 # academic-search
 
-Local Go MCP server for scholarly search, venue filtering, full-text discovery, and reliable PDF download. It speaks MCP over **stdio** for clients such as Codex and Claude Desktop. The server does not embed an LLM or a browser; the host AI orchestrates tools while this process provides deterministic, legal-source access.
+A local **stdio MCP server** for journal-scoped paper search, lookup, full-text discovery, and PDF downloads. The executable includes **185 individual journals** and default API endpoints. It does not embed an LLM or browser.
 
-## Prerequisites
+**Normal use needs only the executable and your MCP client's configuration. No external YAML or journal file is required.** Go is needed only to build from source.
 
-- **Go 1.25+**
-- Legal-source policy: only official APIs, publisher pages, and authorized open-access or user-licensed endpoints. Sci-Hub and similar unauthorized mirrors are not supported and will never be used as a download fallback.
-- Optional: OS keyring support for provider API keys, refresh tokens, and subscription cookies
+## Connect from an MCP client
 
-## Capabilities
+### JSON configuration (Claude Desktop and similar clients)
 
-| Area | Behavior |
-|------|----------|
-| Search | Parallel provider search with DOI normalization and de-duplication |
-| Research | Durable multi-page runs with per-source coverage states |
-| Venues | Target-journal registry (ISSN / aliases) via `configs/venues.yaml` |
-| Full text | Ranked candidates with access class; no silent unauthorized sources |
-| Download | Resumable `.tmp` transfers, PDF validation, conflict handling, skip-if-valid |
-| Secrets | Config holds **refs only**; values live in the OS keyring |
-| Transport | stdout = JSON-RPC only; logs and diagnostics on stderr |
+```json
+{
+  "mcpServers": {
+    "academic-search": {
+      "command": "D:/tools/academic-search.exe",
+      "env": {
+        "OPENALEX_API_KEY": "YOUR_OPENALEX_API_KEY",
+        "UNPAYWALL_EMAIL": "you@your-institution.edu",
+        "ACADEMIC_SEARCH_DOWNLOAD_DIR": "D:/papers"
+      }
+    }
+  }
+}
+```
 
-### MCP tools
+Replace the example values and remove entries you do not use. On Linux/macOS, set `command` to the absolute path of the compiled `academic-search` binary. An entry containing only `command` starts with built-in defaults; individual sources may still require credentials.
 
-1. **`search_papers`** — one-page preview across configured providers  
-2. **`get_paper`** — resolve by exactly one of DOI / OpenAlex ID / IEEE ID / arXiv ID / internal ID  
-3. **`list_venues`** — configured target venues and metadata  
-4. **`find_fulltext`** — ranked full-text candidates for a minimal paper ref (`id`/`doi`) or a top-level DOI (does not download)  
-5. **`download_pdf`** — download using a **server-issued** PDF candidate; blocks until complete or failure  
-6. **`service_status`** — provider enablement, missing credential **names**, non-secret diagnostics  
-7. **`research_start`** — create a durable research run and execute one bounded step  
-8. **`research_continue`** — advance that run without changing the query  
-9. **`research_status`** — read coverage without spending quota  
-10. **`research_results`** — page unique works saved for the run  
+### TOML configuration (Codex)
 
-Optional credentialed sources: IEEE, Web of Science Starter, Springer Nature Meta, ScienceDirect. Use the project skill `.pi/skills/academic-research` for survey workflows.
+```toml
+[mcp_servers.academic-search]
+command = 'D:\tools\academic-search.exe'
+
+[mcp_servers.academic-search.env]
+OPENALEX_API_KEY = "YOUR_OPENALEX_API_KEY"
+UNPAYWALL_EMAIL = "you@your-institution.edu"
+ACADEMIC_SEARCH_DOWNLOAD_DIR = 'D:\papers'
+```
+
+The client passes these environment variables to the server process. No `--config` argument is needed.
+
+## Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `OPENALEX_API_KEY` | OpenAlex API key |
+| `IEEE_API_KEY` | IEEE Xplore API key; enables the source |
+| `WOS_API_KEY` | Web of Science Starter API key; enables the source |
+| `SPRINGER_API_KEY` | Springer Nature API key; enables the source |
+| `SCIENCEDIRECT_API_KEY` | Elsevier API key; enables the source |
+| `SCIENCEDIRECT_INSTITUTION_TOKEN` | Optional Elsevier institution token, separate from the API key |
+| `UNPAYWALL_EMAIL` | Real contact email for Unpaywall; enables the source |
+| `CROSSREF_EMAIL` | Contact email for Crossref |
+| `ACADEMIC_SEARCH_DATA_DIR` | Application data directory |
+| `ACADEMIC_SEARCH_DOWNLOAD_DIR` | PDF output directory |
+| `ACADEMIC_SEARCH_DOWNLOAD_DOH_URL` | Optional HTTPS DNS-JSON endpoint for PDF hosts resolved to Fake-IP; normally leave unset |
+| `ACADEMIC_SEARCH_DATABASE_PATH` | Optional explicit SQLite path |
+| `ACADEMIC_SEARCH_VENUES_FILE` | Optional custom journal YAML, replacing the embedded catalog |
+
+Each provider also accepts `<PROVIDER>_ENABLED`, such as `ARXIV_ENABLED=false`, `OPTICA_ENABLED=true`, or `IEEE_ENABLED=false`. Names are uppercase versions of provider IDs. An explicit environment enable/disable setting takes precedence over automatic activation by an API key.
+
+Existing authentication mechanisms can receive `<PROVIDER>_TOKEN`, `<PROVIDER>_COOKIE`, and `<PROVIDER>_COOKIE_HOST` instead of keyring references. These only supply credentials to the existing adapters; they do not add new publisher login or subscription flows.
+
+Empty environment values are treated as unset. Non-empty environment credentials take precedence over configured keyring references and remain in memory; they are not copied to YAML, SQLite, logs, or MCP responses.
+
+### Default locations
+
+The application data directory does not depend on where the client launches the process:
+
+- Windows: `%APPDATA%\academic-search`
+- macOS: `~/Library/Application Support/academic-search`
+- Linux: `$XDG_CONFIG_HOME/academic-search`, or `~/.config/academic-search`
+
+Unless explicitly overridden:
+
+- Database: `<data directory>/academic-search.db`
+- Downloads: `<data directory>/downloads`
+- Journal catalog: embedded in the executable
+
+Changing `ACADEMIC_SEARCH_DATA_DIR` also moves the default database and download locations. Existing files are not automatically migrated; point the directory variables at your existing locations if you want to continue using them.
+
+## Optional advanced YAML
+
+Precedence is **built-in defaults → explicit YAML → non-empty environment variables**.
+
+Use YAML only when you need settings such as custom endpoints, timeouts, cache size, or keyring references:
+
+```text
+academic-search.exe --config D:/settings/academic-search.yaml
+```
+
+A partial file is sufficient; omitted provider fields retain their defaults:
+
+```yaml
+cache:
+  ttl: 12h
+providers:
+  crossref:
+    timeout: 20s
+  optica:
+    enabled: true
+```
+
+`configs/config.example.yaml` documents all settings. No file is automatically loaded from the current working directory. A non-empty `paths.venues` selects a custom catalog; leaving it empty uses the embedded catalog.
+
+With `--config`, explicit relative paths are resolved relative to that YAML file, including relative environment overrides. Without YAML, relative path overrides are anchored in the application data directory; a relative data directory is anchored under the default user application directory. Absolute paths are recommended when sharing settings across clients.
+
+### Optional keyring configuration
+
+Keyring remains available as an alternative to environment credentials:
+
+```yaml
+providers:
+  ieee:
+    enabled: true
+    credential_ref: ieee_api_key
+```
+
+```text
+academic-search-credential.exe --config D:/settings/academic-search.yaml set ieee_api_key
+academic-search-credential.exe --config D:/settings/academic-search.yaml status ieee_api_key
+academic-search-credential.exe --config D:/settings/academic-search.yaml delete ieee_api_key
+```
+
+`set` prompts for a secret without echoing it, or reads it from stdin. The keyring service name is `server.name` (default `academic-search`); the reference is its account name. The credential helper executable is not required when using environment variables.
+
+ScienceDirect sends `SCIENCEDIRECT_API_KEY` as `X-ELS-APIKey`. Its optional institution token is sent as `X-ELS-Insttoken`. These are distinct from university web SSO credentials and browser cookies.
+
+## MCP tools
+
+1. **`search_papers`** — search configured sources with journal, author, and year filters.
+2. **`get_paper`** — resolve a DOI, OpenAlex ID, IEEE ID, arXiv ID, or internal ID.
+3. **`list_venues`** — look up a journal by title, alias, ID, or ISSN, or list the whole catalog.
+4. **`find_fulltext`** — discover full-text candidates for a paper reference or DOI.
+5. **`download_pdf`** — download a server-issued PDF candidate.
+6. **`service_status`** — show enabled sources and missing credential names.
+7. **`research_start`** — start a persistent multi-page search.
+8. **`research_continue`** — continue that search.
+9. **`research_status`** — inspect its source coverage.
+10. **`research_results`** — page through its saved, deduplicated results.
 
 ### Search individual journals
 
@@ -65,13 +169,15 @@ Another example:
 }
 ```
 
-- Crossref/OpenAlex search the selected journals by ISSN. Optical Engineering, 光学精密工程, and 应用光学 currently use these index APIs, not native SPIE/EOPE/YYGX search adapters.
-- When enabled, Optica searches each matching journal once across its ISSN variants; IEEE, ScienceDirect, and Springer use independent single-ISSN requests for their own journals. Web of Science uses independent ISSN requests across publishers. Selecting multiple journals no longer sends just the first ISSN to those adapters.
-- Durable searches persist each job's journal scope, including across process restarts, and support journal/year-only searches without a keyword.
-- `OE` retains its existing meaning, **Optics Express**; use `Optical Engineering` or `Opt. Eng.` for the SPIE journal. `Applied Optics` and `应用光学` are distinct journals.
-- Journal registration enables targeted search; it does not by itself add publisher full-text access.
+- Crossref/OpenAlex search selected journals by ISSN. Optical Engineering, 光学精密工程, and 应用光学 currently use these index APIs, not native SPIE/EOPE/YYGX search adapters.
+- Optica searches each matching journal once across its ISSN variants. IEEE, ScienceDirect, and Springer query their own journals with independent ISSN requests; Web of Science queries across publishers.
+- Persistent searches keep each task's journal scope across restarts and support journal/year-only searches without a keyword.
+- `OE` means **Optics Express**; use `Optical Engineering` or `Opt. Eng.` for the SPIE journal. `Applied Optics` and `应用光学` are distinct journals.
+- Journal registration does not by itself provide publisher full-text access. Optica/SciEngine remain default-off experimental sources; the OpticsJournal parser is not wired as a native search provider.
 
-Search cursors now use v5 and research plans use research-v3. Start a fresh search/run after upgrading from the earlier journal routing.
+Journal definitions are maintained in `configs/venues.yaml` and embedded at build time. Rebuild to update the built-in catalog, or explicitly select a custom file.
+
+`search_papers` fuses provider ranks and keeps overflow for subsequent pages. Pass `next_cursor` as `cursor` with the same filters, sort and limit. Quick-search cursors are process-local and expire after four minutes; expired or pre-v5 cursors require a fresh search. For durable scans, start a new `research-v3` run rather than reusing a pre-v3 run. `open_access_only` uses source-provided access evidence; it does not mean a downloadable PDF exists. Crossref only includes records with recognized OA license evidence when this filter is set; other copies can still be found through OpenAlex or Unpaywall.
 
 ### Cryogenics and low-temperature literature
 
@@ -100,208 +206,28 @@ When the indexes have no candidate, `find_fulltext` can resolve a DOI through `d
 
 Transfers check PDF magic, EOF, declared length and reader-compatible structure before finalizing. Reuse checks the recorded file identity. Temporary files are isolated by work, URL and filename. After an interruption, call `find_fulltext` again if the server restarted, then use the same work ID, source URL and filename. Resume requires a strong ETag and a matching range; a changed remote file starts over. For large or slow PDFs, allow enough time in the MCP client; the server transfer budget is `download.timeout` (20 minutes by default). The service does not solve challenges or bypass publisher access controls.
 
-### Public paper shape
+## Build and verify
 
-`search_papers` and `get_paper` return a **compact** paper object for clients:
-
-- `doi` when known; `id` only when DOI is absent  
-- `title`, full display-name `authors` (`[]string`), optional abstract / year / venue_id / citation_count  
-- filtered `external_ids`, deduped provider `sources`, optional `fulltext_candidates`  
-- **not** exposed: provider records, field provenance, author given/family/ORCID, original IDs, source URLs  
-
-Internal merge/provenance still run server-side; they are intentionally omitted from MCP output.
-
-### Required download workflow
-
-1. Call `search_papers` and/or `get_paper` and/or `find_fulltext`.  
-2. Pass the **exact** `candidate` object returned by the server into `download_pdf`.  
-3. `work_id` may be the internal id (`doi:…`) or a raw/URL DOI; valid DOIs are normalized to `doi:<normalized>` before lookup.  
-4. **Do not fabricate candidates.** Hand-built or altered candidates are rejected.
-
-## Build
-
-From the module root:
+Go **1.25+** is required to build:
 
 ```bash
-go build -o academic-search ./cmd/academic-search
-go build -o academic-search-credential ./cmd/academic-search-credential
+go build -o release/v0.4.0/academic-search.exe ./cmd/academic-search
+go build -o release/v0.4.0/academic-search-credential.exe ./cmd/academic-search-credential
+go test ./...
+go vet ./...
 ```
 
-Windows example:
+For Linux/macOS, omit `.exe` from output filenames. Distribute just the main binary for normal client-environment setup; do not copy the repository or `configs` directory alongside it.
 
-```bash
-go build -o academic-search.exe ./cmd/academic-search
-go build -o academic-search-credential.exe ./cmd/academic-search-credential
-```
-
-## Configuration
-
-1. Copy the example config and edit paths / providers:
-
-   ```bash
-   cp configs/config.example.yaml configs/config.yaml
-   ```
-
-2. Keep venue data at `configs/venues.yaml` (or point `paths.venues` at your copy).
-
-3. Set a real Unpaywall contact email under `providers.unpaywall.email` (placeholder `@example.com` addresses keep Unpaywall disabled).
-
-4. Secrets are **not** placed in YAML. Use reference fields only, for example:
-
-| Provider | Config field | Example ref | Purpose |
-|----------|--------------|-------------|---------|
-| openalex | `credential_ref` | `openalex_api_key` | Optional API key |
-| ieee | `credential_ref` | `ieee_api_key` | API key (required when IEEE is enabled) |
-| ieee | `refresh_token_ref` | `ieee_refresh_token` | Optional refresh token |
-| ieee | `cookie_ref` | `ieee_subscription_cookie` | Optional licensed-session cookie |
-| ieee | `cookie_host` | `ieeexplore.ieee.org` | Host scope for cookie injection |
-| wos | `credential_ref` | `wos_api_key` | Web of Science Starter API key |
-| springer | `credential_ref` | `springer_api_key` | Springer Nature API key |
-| sciencedirect | `credential_ref` | `sciencedirect_api_key` | Elsevier API key; sent as `X-ELS-APIKey` |
-| sciencedirect | `institution_token_ref` | `sciencedirect_insttoken` | Optional Elsevier institution token for entitled content |
-
-Other providers in the example (crossref, arxiv, hplpb, cambridge, and default-off experimental adapters) typically need no keyring entries. Experimental providers (`optica`, `sciengine`, `opticsjournal`) stay off unless you knowingly enable them.
-
-### ScienceDirect API setup
-
-The Elsevier Developer Portal's interactive page is a test client; its example key is not a production credential. Put your own API key in the keyring, enable the provider, and keep `base_url: https://api.elsevier.com`:
-
-```yaml
-providers:
-  sciencedirect:
-    enabled: true
-    base_url: https://api.elsevier.com
-    credential_ref: sciencedirect_api_key
-    # Optional: needed only when Elsevier supplies an institution token.
-    institution_token_ref: sciencedirect_insttoken
-```
-
-```bash
-./academic-search-credential --config /absolute/path/to/config.yaml set sciencedirect_api_key
-./academic-search-credential --config /absolute/path/to/config.yaml status sciencedirect_api_key
-```
-
-The adapter sends the key as `X-ELS-APIKey` for ScienceDirect Search v2 and does not put it in the URL. An institution token is separate from the API key: metadata search works with the API key alone when Elsevier authorizes that application; entitled full-text retrieval may additionally require `X-ELS-Insttoken` and institution network/API authorization. A university web SSO or browser cookie is not used as an API key.
-
-Keyring **service name** is `server.name` from config (default `academic-search`). The ref string is the keyring account name.
-
-## Credential CLI
-
-Binary: `academic-search-credential`
-
-```text
-academic-search-credential [--config PATH] set REF
-academic-search-credential [--config PATH] delete REF
-academic-search-credential [--config PATH] status REF
-```
-
-- Default `--config` is empty (same as the server): load built-in defaults, or pass the same YAML path the server uses.
-- `set` reads the secret from a **hidden terminal prompt** when stdin is a TTY; otherwise from **stdin** (max 1 MiB). Only trailing CR/LF are stripped. Empty values are rejected. Secrets are never printed.
-- `status` prints `exists` or `missing` on stdout.
-- `delete` removes the ref (missing refs succeed). Progress messages go to stderr.
-
-### Interactive (hidden) entry
-
-```bash
-./academic-search-credential --config /absolute/path/to/config.yaml set openalex_api_key
-# type the key when prompted; input is not echoed
-./academic-search-credential --config /absolute/path/to/config.yaml status openalex_api_key
-```
-
-### Piped input (password manager)
-
-```bash
-# Example: 1Password CLI
-op read "op://Private/OpenAlex/credential" | ./academic-search-credential --config /absolute/path/to/config.yaml set openalex_api_key
-
-# Example: plain pipe (avoid shell history for secrets)
-printf '%s' "$IEEE_API_KEY" | ./academic-search-credential --config /absolute/path/to/config.yaml set ieee_api_key
-```
-
-Windows (PowerShell) pipe example:
-
-```powershell
-op read "op://Private/OpenAlex/credential" | .\academic-search-credential.exe --config "D:\path\to\config.yaml" set openalex_api_key
-```
-
-## Run the MCP server
-
-```bash
-./academic-search --config /absolute/path/to/config.yaml
-```
-
-- **stdout**: MCP JSON-RPC only  
-- **stderr**: logs and human diagnostics  
-- Do not redirect secrets into the server process environment if you can use the keyring CLI instead.
-
-## Client configuration
-
-Use the **compiled executable** and an **absolute** `--config` path. Never put API keys or cookies in client JSON.
-
-### Codex (`config.toml` style)
-
-```toml
-[mcp_servers.academic-search]
-command = "/absolute/path/to/academic-search"
-args = ["--config", "/absolute/path/to/config.yaml"]
-```
-
-Windows:
-
-```toml
-[mcp_servers.academic-search]
-command = "D:\\path\\to\\academic-search.exe"
-args = ["--config", "D:\\path\\to\\config.yaml"]
-```
-
-### Claude Desktop (`claude_desktop_config.json`)
-
-```json
-{
-  "mcpServers": {
-    "academic-search": {
-      "command": "/absolute/path/to/academic-search",
-      "args": ["--config", "/absolute/path/to/config.yaml"]
-    }
-  }
-}
-```
-
-Windows (escape backslashes in JSON):
-
-```json
-{
-  "mcpServers": {
-    "academic-search": {
-      "command": "D:\\path\\to\\academic-search.exe",
-      "args": ["--config", "D:\\path\\to\\config.yaml"]
-    }
-  }
-}
-```
-
-## Security and legal limits
-
-- Config and SQLite store **references and metadata only**, not raw API keys or cookies.
-- Downloads stay under `paths.download_root`; paths are constrained to that root.
-- Download URLs resolving to loopback, private, link-local, or metadata-service addresses are rejected; credentialed redirects cannot change host.
-- Download candidates are short-lived service-issued values. After a server restart or candidate expiry, call `find_fulltext` again.
-- MCP paper output is intentionally compact: internal provenance and provider-record details stay server-side and are not returned to clients.
-- Access policy prefers official open access and explicitly authorized credentials; unknown rights are not labeled as open.
-- Rate limits follow `providers.*.requests_per_second`.
-- CAPTCHA / WAF / paywall failures surface as structured errors—not alternate pirate sources.
-- You are responsible for complying with publisher terms and your institutional licenses.
+The process speaks MCP on stdout and writes logs only to stderr. Launch it through the MCP client; running it in a terminal waits for protocol messages.
 
 ## Troubleshooting
 
-| Symptom | What to check |
-|---------|----------------|
-| Server exits on start | Config validation (`server.name`, paths, positive cache/download limits, enabled provider base URL / timeout / rate) |
-| `unpaywall` disabled | Replace `email` placeholder with a real contact address |
-| `ieee` disabled / missing credentials | Enable provider, set `credential_ref`, run credential CLI `set` / `status` |
-| Keyring errors on a headless host | OS secret service may be unavailable; `service_status` reports missing credential **names** without values |
-| `download_pdf` rejects candidate | Use the exact candidate from `find_fulltext` / search flow; after restart or expiry, run discovery again |
-| Client sees log noise on the MCP stream | Ensure the client uses stdio correctly; logs belong on stderr |
-| Venue filter misses a journal | Confirm ISSN/aliases in `configs/venues.yaml` and `paths.venues` |
-
-Inspect non-secret health with the **`service_status`** tool after the server is connected.
+- Source missing: inspect `service_status`, configure its API key/email, and check any explicit `*_ENABLED` override.
+- `anonymous_search_paused`: OpenAlex is temporarily blocking anonymous searches under load. Retry later or supply `OPENALEX_API_KEY`. Other successful sources still return results.
+- Custom path not found: check the absolute path or its documented YAML/data-directory base.
+- Default journal missing: use `list_venues`; make sure you are running the rebuilt executable rather than an older copy.
+- Optional keyring unavailable: use the corresponding environment credential instead.
+- `synthetic_dns`: a local DNS/proxy mode returned `198.18.x.x` or `198.19.x.x` for a PDF host. Configure the proxy's DNS to return real addresses for these hosts, or set `ACADEMIC_SEARCH_DOWNLOAD_DOH_URL=https://dns.google/resolve` in the MCP client's `env` and restart. This optional DNS-JSON lookup sends only the hostname to the chosen resolver and still rejects non-public targets. It requires routes to the actual public addresses.
+- `browser_verification_required`, `upstream_rejected`, or `auth_required`: the publisher did not serve a PDF to this request. Run `find_fulltext` with `verify: true` to check other recorded locations. Some articles may only be available from the publisher in a browser or through institutional access.
+- Check the MCP `initialize` response (`serverInfo.version`) if the tool shape looks outdated. Point the client at the new `release/v0.4.0` executable and restart its MCP session.

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"academic-search/configs"
 	"academic-search/internal/domain"
 
 	"gopkg.in/yaml.v3"
@@ -27,16 +28,22 @@ type venuesFile struct {
 	Venues []domain.Venue `yaml:"venues"`
 }
 
-// Load reads a typed venues YAML document and builds a Registry.
+// Load reads a custom venues YAML document, or the embedded catalog when path is empty.
 // Unknown fields and trailing YAML documents are rejected.
 func Load(path string) (*Registry, error) {
+	if path == "" {
+		return decode(configs.Venues())
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open venues: %w", err)
 	}
 	defer f.Close()
+	return decode(f)
+}
 
-	dec := yaml.NewDecoder(f)
+func decode(reader io.Reader) (*Registry, error) {
+	dec := yaml.NewDecoder(reader)
 	dec.KnownFields(true)
 
 	var doc venuesFile

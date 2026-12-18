@@ -187,6 +187,21 @@ func TestResolveAllISSNsAndAliases(t *testing.T) {
 	}
 }
 
+func TestEmbeddedCatalogMatchesSourceWithoutExternalFiles(t *testing.T) {
+	configured, err := Load(projectVenuesPath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	embedded, err := Load("")
+	if err != nil {
+		t.Fatalf("load embedded venues from an empty directory: %v", err)
+	}
+	if !reflect.DeepEqual(embedded.List(), configured.List()) {
+		t.Fatal("embedded journal catalog differs from the source catalog")
+	}
+}
+
 func TestNormalizeISSN(t *testing.T) {
 	okCases := map[string]string{
 		"0146-9592":   "0146-9592",
